@@ -124,3 +124,107 @@ dialog{padding:19px}.actions{flex-wrap:wrap}
 #language{font:inherit;font-size:13px;border:1px solid #dfe4ec;border-radius:8px;background:white;color:#39455a;padding:8px;cursor:pointer}
 .login #language{float:right}
 @media(max-width:650px){header .outline{font-size:0;gap:0}header #language{max-width:92px}header{padding:0 2%}.metric{font-size:12px}.metric span{display:block}.metric strong{margin-bottom:2px}.bar{margin-top:7px}.login form{padding:22px}}
+
+/* Task hierarchy and inline actions */
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.groupTitle,.sectionTitle,.tools,.item,.pager,.childLink,.fileRow,.wideLink,.format{display:flex;align-items:center}
+.groupTitle{background:#fafbfe}
+.groupTitle .area{flex:1;min-width:0;padding:13px 10px 13px 20px}
+.sectionTitle{justify-content:space-between;padding:10px 0 10px 24px}
+.tools{gap:2px;padding-right:14px}
+.tools .square{color:#77869c;display:inline-flex;min-height:31px;align-items:center;border-radius:7px}
+.tools .square:hover,.item:hover .tools .square:hover{background:#e4edff;color:#1851d0}
+.tools .risk:hover,.item:hover .tools .risk:hover{background:#ffe5e5;color:#ba3232}
+.item{border-top:1px solid #edf0f5;padding:7px 0 7px calc(17px + var(--level)*23px);gap:10px;min-height:55px}
+.item:hover{background:#f8faff}
+.item>.square{padding:1px}
+.item>.mark{flex-shrink:0;margin:0 1px}
+.item .pill{flex-shrink:0;margin-right:2%}
+.item .chat{width:53px;gap:6px;flex-shrink:0}
+.taskname{flex:1;justify-content:flex-start;min-width:0;text-align:left;padding:9px 3px;font-weight:450;line-height:1.35}
+.taskname:hover{background:transparent;color:var(--blue)}
+.grip{cursor:grab;color:#9daac0;font-size:19px;letter-spacing:-3px}
+.item .tools{margin-left:3px}
+.feedback{color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.feedback:hover{background:#fafbfe;text-decoration:none}
+.feedback p{max-height:4.5em;overflow:hidden}
+.danger{background:#ba3232}
+.danger:hover{background:#932929}
+dialog.quick{width:min(650px,95vw)}
+dialog.editor{width:min(620px,95vw)}
+dialog::backdrop{background:#17243d55}
+.crumb{color:var(--muted);font-size:13px;overflow-wrap:anywhere;margin:8px 0 12px;line-height:1.5}
+.wideLink{gap:6px;font-size:13px;margin:12px 0 22px}
+.detail-nav{margin-bottom:26px}
+.detail h1{margin-bottom:22px}
+.detail-body>.line{margin:0 0 22px}
+.detail .workspace-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:26px;align-items:start;border-top:1px solid var(--line);padding-top:26px}
+.description,.discussion{min-width:0}
+.description>.line,.discussion>.line{min-height:38px;margin-bottom:12px;flex-wrap:wrap}
+.description .tools{padding:0;gap:6px}
+.discussion{border:1px solid var(--line);border-radius:14px;padding:20px}
+.quick .discussion{margin-top:24px;padding:16px}
+.kidTitle{margin:25px 0 12px}
+.childLink,.fileRow{gap:12px;justify-content:space-between;border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere;line-height:1.4}
+.childLink .pill{flex-shrink:0}
+.pager{justify-content:center;gap:12px;color:#627187;font-size:13px}
+.pager button{padding:4px 11px;font-size:18px}
+.discussion>.pager{margin-top:20px}
+.guidance{background:#fff7e7;border:1px solid #f6dbab;border-radius:12px;color:#73460d;padding:16px;margin-bottom:22px;line-height:1.5}
+.guidance p{margin:7px 0}
+.guidance .childLink{border-color:#eed7ad}
+.note .line{margin:0;flex-wrap:wrap;overflow-wrap:anywhere}
+.note blockquote,#replying blockquote,blockquote{margin:9px 0;padding:8px 12px;border-left:3px solid #86a6ed;background:#ebf1ff;overflow-wrap:anywhere;color:#536381}
+#replying button{float:right}
+#comment textarea{margin-top:6px;min-height:84px}
+#comment .upload{margin:9px 0 15px}
+.reply{color:var(--blue);font-size:13px;padding:5px 0;margin-top:8px}
+.md{line-height:1.65;overflow-wrap:anywhere;color:#33415a}
+.md h2,.md h3,.md h4{margin:18px 0 10px;padding:0;border:0}
+.md p{margin:8px 0}
+.md ul,.md ol{padding-left:22px}
+.md code{background:#edf1f8;padding:2px 6px;border-radius:4px}
+#task label{margin:14px 0}
+#task select{font:inherit;background:white;max-width:100%;border:1px solid #d7dfe9;border-radius:8px;padding:10px;color:inherit}
+#placement:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#placement label{margin-top:0;min-width:0}
+#task .line{margin:0 0 9px}
+.editorbox{border:1px solid #d7dfe9;border-radius:10px;overflow:hidden}
+.format{background:#f6f8fc;gap:4px;padding:4px 9px}
+.format small{margin-left:auto}
+.format .square{min-width:30px}
+.format[hidden]{display:none}
+.editorbox textarea{border:0;margin:0;line-height:1.5;vertical-align:top}
+#preview{padding:12px;min-height:140px}
+#dropzone{position:relative;display:flex;gap:8px;align-items:center;justify-content:center;border:1px dashed #abc0e9;padding:16px;border-radius:10px;color:#44629a;background:#f7faff}
+#dropzone input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
+.fileRow img,.fileRow video{width:100px;height:68px}
+.fileRow .reply{margin:0}
+#files:not(:empty){margin-bottom:15px}
+@media(max-width:1120px){
+ .detail .workspace-grid{grid-template-columns:1fr}
+ .item{gap:6px}
+ .tools{padding-right:7px}
+ .item .pill{margin-right:0}
+}
+@media(max-width:720px){
+ .item{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:3px 6px;padding:9px 6px 9px calc(9px + var(--level)*9px)}
+ .item .grip{display:none}
+ .item .taskname{grid-column:2/4;padding:5px 0}
+ .item .pill{grid-area:2/2;white-space:normal;padding:4px 7px;font-size:11px}
+ .item .tools{grid-area:2/3;padding:0}
+ .item .chat{grid-area:3/2;width:fit-content}
+ .item .square{padding:6px}
+ .groupTitle .area{padding:12px 5px 12px 10px;font-size:14px}
+ .sectionTitle{padding-left:12px}
+ .discussion,.quick .discussion{padding:12px}
+ .pager{gap:7px}
+ .toolbar{flex-wrap:nowrap}
+ .search{min-width:0}
+ .detail-nav .outline{padding:8px}
+ .detail h1{font-size:25px}
+ .detail-body .actions{gap:6px}
+ .detail-body .primary,.detail-body .outline{font-size:12px;padding:10px}
+ #placement:not([hidden]){grid-template-columns:1fr;gap:0}
+}

@@ -28,3 +28,27 @@ test('English preference applies to sign-in and dashboard',()=>{
  assert.match(ui.html,/New task/)
  assert.match(ui.list,/Pending/)
 })
+
+function workspace(code){
+ const document={documentElement:{},querySelector:()=>({})}
+ return vm.runInNewContext(source+'\n'+code,{document,localStorage:{getItem:()=>null}})
+}
+test('Markdown never interprets raw HTML or script links',()=>{
+ const html=workspace('markdown("**Bold** <img onerror=alert()> [bad](javascript:alert)\\n- Item")')
+ assert.match(html,/<strong>Bold<\/strong>/)
+ assert.match(html,/<li>Item<\/li>/)
+ assert.doesNotMatch(html,/<img|href="javascript:/)
+})
+test('unapproved children leave approval clickable and guidance links to the blocker',()=>{
+ const ui=workspace(`db={admin:false};tasks=[{id:1,status:'ready'},{id:2,title:'Logo',parent:1,status:'pending'}];
+ [reviewControls(tasks[0]),approvalWarning(tasks[0])]`)
+ assert.match(ui[0],/data-act="approve"/)
+ assert.doesNotMatch(ui[0],/disabled/)
+ assert.match(ui[1],/Logo/)
+ assert.match(ui[1],/#\/task\/2/)
+})
+test('Markdown preserves ordered lists and escapes attribute injection',()=>{
+ const html=workspace('markdown(\'1. First\\n2. Second\\n[x](https://a.com/"onclick="evil)\')')
+ assert.match(html,/<ol><li>First<\/li><li>Second<\/li><\/ol>/)
+ assert.doesNotMatch(html,/"onclick="/)
+})

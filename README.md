@@ -45,3 +45,9 @@ The workflow checks request acceptance. Check the service deployment history for
 
 ## Task data
 The first start on an older database adds task hierarchy, ordering, revisions, description media and reply metadata in a transaction. Keep a backup of the stopped volume before updating. Existing tasks remain top-level; groups and sections stay organizational labels. All active tasks and subtasks count individually. The client must approve each ready task separately, including parents. Archiving hides a branch and its files; restoring preserves its discussion. Changing content requires review again, including previously approved ancestors. The compact state API omits note bodies; thread pages return ten entries, newest first.
+
+## Organizing reviews
+Use the plus beside a group, section or task to add an item there. Use the pencil to rename a group or section, edit a description or change a task's parent. Drag the handle to reorder siblings. Trash is reversible; restore ancestors first.
+Open a title for a quick view or use the expand icon for a shareable page. Task links require sign-in and the correct client account. Use Reply to quote a specific comment. Every page displays ten comments, newest first.
+Descriptions support headings, lists, bold, italics, quotes, inline code and HTTP(S) links. Preview before saving. Attach up to 12 images, GIFs or videos per save (25 MB combined). Files are served only to authorized participants.
+The approval button stays available to clients on open items. It lists outstanding children and links to them. Once every child is approved and the owner has marked the parent ready, the client can explicitly confirm the parent.

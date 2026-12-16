@@ -1,4 +1,9 @@
 const spanish = {
+ "Invalid parent.":"Elige una tarea principal válida.",
+ "Invalid position.":"Solo puedes ordenar tareas del mismo grupo, sección y nivel.",
+ "Restore the parent first.":"Restaura primero la tarea principal.",
+ "Invalid reply.":"El comentario no pertenece a esta tarea.",
+ "Approve all subtasks first.":"Aprueba primero todas las subtareas.",
   "Delivery workspace": "Panel de entregas",
   "Language": "Idioma",
   "Sign in": "Iniciar sesión",
@@ -104,13 +109,16 @@ document.onchange=({target})=>{
  try{localStorage.setItem('handoff.language',lang)}catch{}
  setLocale()
  $('#notice').textContent=''
- if(db)return render()
+ if(db)return run(null,()=>load())
  const fields=[...document.querySelectorAll('#login input')].map(i=>i.value)
  login()
  document.querySelectorAll('#login input').forEach((input,i)=>input.value=fields[i])
 }
 const $=s=>document.querySelector(s), root=$('#root'), modal=$('dialog')
 const paths={
+ edit:'M4 16 16 4l4 4L8 20l-5 1zM14 6l4 4',
+ bin:'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7',
+ expand:'M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7',
  tasks:'M9 5h12M9 12h12M9 19h12M2 5l1 1 2-3M2 12l1 1 2-3M2 19l1 1 2-3',
  chat:'M21 11a9 9 0 0 1-9 9 11 11 0 0 1-4-.7L3 21l1.2-5A9 9 0 1 1 21 11Z',
  users:'M14 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 1 5 6',
@@ -159,18 +167,24 @@ function login(){
  <button class="primary">${tr("Sign in")}</button></form></div>`
 }
 async function load(id=client?.id,username){
- db=await api('state')
+ const serial=++generation
+ const result=await api('state',{compact:page!=='Feedback'||!!route()})
+ if(serial!==generation)return
+ db=result
+ const link=route()
+ if(link)id=db.tasks.find(t=>t.id===+link[1])?.client||id
  client=db.clients.find(c=>username?c.username===username:c.id===id)||db.clients[0]
  tasks=db.tasks.filter(t=>t.client===client.id)
  render()
+ if(link)await details(+link[1],+link[2]||1,true)
 }
 function render(){
- const owner=db.admin, notes=tasks.flatMap(t=>t.notes)
+ const owner=db.admin, noteCount=tasks.reduce((sum,t)=>sum+countOf(t),0)
  const count=k=>tasks.filter(t=>k==='all'||t.status===k).length
  const progress=(label,n)=>`<div class="metric"><div>${label}</div><strong>${tasks.length?Math.round(100*n/tasks.length):0}%</strong>
  <span>${n} ${tr("of")} ${tasks.length} ${tasks.length===1?(lang==="es"?"tarea":"task"):tr("tasks")}</span><div class="bar"><div style="width:${100*n/(tasks.length||1)}%"></div></div></div>`
  root.innerHTML=`<div class="shade" data-act="menu"></div><aside>${logo}
- <nav><h5>${tr("Workspace")}</h5>${['Tasks','Feedback'].map((p,i)=>btn(p,icon(i?'chat':'tasks')+tr(p)+(i&&notes.length?`<b>${notes.length}</b>`:''),page===p?'selected':'')).join('')}</nav>
+ <nav><h5>${tr("Workspace")}</h5>${['Tasks','Feedback'].map((p,i)=>btn(p,icon(i?'chat':'tasks')+tr(p)+(i&&noteCount?`<b>${noteCount}</b>`:''),page===p?'selected':'')).join('')}</nav>
  <div class="clients"><h5>${owner?tr('Clients'):tr('Client')}${owner?small('addClient','plus',tr('Add client')):''}</h5>
  ${db.clients.map(c=>btn('client',avatar(c)+`<span class="truncate">${esc(c.name)}</span>`+(client.id===c.id?'<i></i>':''),client.id===c.id?'current':'',`data-id="${c.id}"`)).join('')}
  ${owner?btn('addClient',icon('plus',17)+tr('Add client'),'subtle'):''}</div>
@@ -179,49 +193,307 @@ function render(){
  <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh')) }${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):''}</header>
  <div class="content"><div class="line heading"><h1>${esc(client.name)}</h1>${owner?btn('new',icon('plus')+tr('New task'),'primary'):''}</div>
  <section class="banner"><h3>${tr("Delivery progress")}</h3><div class="metrics">${progress(tr('Development'),count('ready')+count('approved'))}${progress(tr('Client approval'),count('approved'))}</div></section>
- <div class="line toolbar"><h2>${tr(page)}</h2><div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
+ <div class="line toolbar"><h2>${tr(page)}</h2>${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
  <div class="tabs">${Object.entries(labels()).map(([k,l])=>btn('filter',`${k==='all'?'':`<i class="${k}"></i>`}${l} <b>${count(k)}</b>`,k===filter?'chosen':'',`data-key="${k}"`)).join('')}</div>
  <div id="list"></div></div></article>`
  list()
 }
 const status=t=>`<span class="pill ${t.status}"><i></i>${labels()[t.status]}</span>`
+const say=(es,en)=>lang==='es'?es:en
+const children=id=>id==null?[]:tasks.filter(t=>t.parent===id)
+const route=()=>typeof location==='undefined'?null:/^#\/task\/(\d+)(?:\/(\d+))?$/.exec(location.hash)
+const action=(act,id,text,cls='square',title='')=>btn(act,text,cls,`data-id="${id}" title="${esc(title)}" aria-label="${esc(title||text)}"`)
+const countOf=t=>t.count??t.notes?.length??0
+let thread, full=false, generation=0, draftFiles=[], removed=[], replyTo=null
+const folds=new Set()
+function pageLink(id,text,cls='',p=1){
+ return `<a class="${cls}" href="#/task/${id}/${p}">${text}</a>`
+}
+function resetRoute(){
+ setLocale()
+ if(route())history.replaceState(null,'',location.pathname)
+ modal.close()
+ generation++
+ full=false
+}
+function treeRow(t,depth=0,flat=false){
+ const kids=flat?[]:children(t.id), folded=folds.has(t.id)&&!search
+ const edit=say('Editar','Edit'), add=say('Añadir subtarea','Add subtask')
+ const tools=db.admin?action('sub',t.id,icon('plus',17),'square',add)+action('edit',t.id,icon('edit',16),'square',edit)+action('trash',t.id,icon('bin',16),'square risk',say('Mover a la papelera','Move to trash')):''
+ const title=`<span class="title">${esc(t.title)}</span>`
+ const ratio=kids.length?`<b>${kids.filter(k=>k.status==='approved').length}/${kids.length}</b>`:''
+ return `<div class="item" data-item="${t.id}" style="--level:${Math.min(depth,6)}">
+ ${db.admin?`<span draggable="true" class="grip" data-drag="${t.id}" title="${say('Arrastrar para ordenar','Drag to reorder')}">⠿</span>`:''}
+ ${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):`<span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span>`}
+ ${btn('open',title+ratio,'taskname',`data-id="${t.id}"`)}
+ ${status(t)}
+ ${pageLink(t.id,icon('chat',15)+' '+countOf(t),'chat')}
+ <div class="tools">${tools}<a href="#/task/${t.id}/1" class="square" title="${say('Abrir página','Open page')}" aria-label="${say('Abrir página','Open page')}">${icon('expand',16)}</a></div>
+ </div>${folded?'':kids.map(k=>treeRow(k,depth+1)).join('')}`
+}
+function groupTools(t,group){
+ if(!db.admin)return ''
+ return `<div class="tools">${action(group?'groupEdit':'sectionEdit',t.id,icon('edit',15),'square',say('Cambiar nombre','Rename'))}
+ ${action(group?'groupAdd':'sectionAdd',t.id,icon('plus',18),'square',tr('New task'))}</div>`
+}
 function list(){
  const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.area,t.section,t.title].join(' ').toLowerCase().includes(search.toLowerCase()))
  const groups=new Map()
+ const flat=!!search||filter!=='all'
  for(const t of found){
-  if(!groups.has(t.area))groups.set(t.area,[])
-  groups.get(t.area).push(t)
+  if(!flat&&t.parent)continue
+  if(!groups.has(t.area))groups.set(t.area,new Map())
+  const sections=groups.get(t.area)
+  if(!sections.has(t.section))sections.set(t.section,[])
+  sections.get(t.section).push(t)
  }
- const html=page==='Tasks'?[...groups].map(([a,items])=>{
+ const html=page==='Tasks'?[...groups].map(([a,sections])=>{
   const shut=collapsed.has(a)&&!search
-  let section=null
-  return `<section class="group">${btn('area',`<span class="tile">${icon(a.startsWith('Component')?'layers':'page',19)}</span><strong>${esc(a)}</strong><b>${items.length}</b><span class="spacer"></span>${icon(shut?'right':'down')}`,'area',`aria-expanded="${!shut}" data-name="${esc(a)}"`)}
-  ${shut?'':items.map(t=>{
-   const title=section!==t.section&&t.section?`<h4>${esc(t.section)}</h4>`:''
-   section=t.section
-   return title+btn('open',`<span class="mark ${t.status}">${t.status==='approved'?icon('check',14):''}</span><span class="title">${esc(t.title)}</span>${status(t)}<span class="chat">${icon('chat',16)} ${t.notes.length}</span>${icon('right',16)}`,'row',`data-id="${t.id}"`)
-  }).join('')}</section>`
- }).join(''):found.flatMap(t=>t.notes.map(n=>({n,t}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n})=>btn('open',`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(n.author)} · ${esc(n.body||n.mime)}</p>`,'feedback',`data-id="${t.id}"`)).join('')
+  const first=sections.values().next().value[0]
+  return `<section class="group"><div class="groupTitle">${btn('area',`<span class="tile">${icon(a.startsWith('Component')?'layers':'page',19)}</span><strong>${esc(a)}</strong><b>${found.filter(t=>t.area===a).length}</b><span class="spacer"></span>${icon(shut?'right':'down')}`,'area',`aria-expanded="${!shut}" data-name="${esc(a)}"`)}${groupTools(first,true)}</div>
+  ${shut?'':[...sections].map(([name,items])=>`${name?`<h4 class="sectionTitle">${esc(name)}${groupTools(items[0],false)}</h4>`:''}
+  ${items.map(t=>flat?treeRow(t,0,true):treeRow(t)).join('')}`).join('')}</section>`
+ }).join(''):found.flatMap(t=>t.notes.map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(n.author)} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
  $('#list').innerHTML=html||`<div class="empty">${icon(page==='Tasks'?'tasks':'chat',30)}<h3>${page==='Feedback'?tr('No feedback here'):tasks.length?tr('No matching tasks'):tr('No tasks yet')}</h3>${tasks.length?btn('clear',tr('Show all tasks'),'outline'):db.admin?btn('new',tr('Add the first task'),'primary'):''}</div>`
 }
+document.ondragstart=e=>{
+ if(e.target.dataset.drag)e.dataTransfer.setData('text/plain',e.target.dataset.drag)
+}
+document.ondragover=e=>{
+ if(e.target.closest('[data-item],#dropzone'))e.preventDefault()
+}
+document.ondrop=e=>{
+ const dest=e.target.closest('[data-item]')
+ if(e.target.closest('#dropzone')){
+  e.preventDefault()
+  return addFiles(e.dataTransfer.files)
+ }
+ if(!dest||!db.admin)return
+ e.preventDefault()
+ const id=+e.dataTransfer.getData('text/plain'), before=+dest.dataset.item
+ if(!id||before===id)return
+ run(null,async()=>{
+  const group=tasks.find(t=>t.id===before)
+  const siblings=tasks.filter(t=>t.parent===group.parent&&t.area===group.area&&t.section===group.section)
+  const i=siblings.indexOf(group)
+  const from=siblings.findIndex(t=>t.id===id)
+  if(from<0)throw Error(tr('Invalid position.'))
+  const down=from<i
+  await api('move',{id,before:down?siblings[i+1]?.id||null:before})
+  await load()
+ })
+}
 function popup(title,body){
+ modal.className=""
  modal.innerHTML=`<div class="line"><h2>${esc(title)}</h2>${small('close','close',tr('Close'))}</div>${body}<div role="alert" id="error"></div>`
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-function details(id){
- active=tasks.find(t=>t.id===id)
- const t=active
- if(!t)return modal.close()
- popup(t.title,`<p class="muted">${esc([t.area,t.section].filter(Boolean).join(' / '))}</p>
- <div class="line">${status(t)}${db.admin&&['pending','changes'].includes(t.status)?btn('ready',tr('Mark ready for review'),'primary'):!db.admin&&t.status==='ready'?btn('approve',tr('Approve task'),'primary'):''}</div>
- <hr><h3>${tr("Feedback")} · ${t.notes.length}</h3>
- ${t.notes.map(n=>`<div class="note"><strong>${esc(n.author)}</strong> <small>${new Date(n.stamp*1000).toLocaleString(lang)}</small>
- ${n.kind==='changes'?`<p class="warning">${tr("Changes requested")}</p>`:''}<p>${esc(n.body)}</p>
- ${!n.mime?'':n.mime.startsWith('image')?`<a href="/file/${n.id}" target="_blank" rel="noopener"><img src="/file/${n.id}" alt="${tr("Attached feedback")}"></a>`:`<video controls playsinline src="/file/${n.id}"></video>`}</div>`).join('')||`<p class="muted">${tr("No comments yet.")}</p>`}
- ${t.status==='approved'?'':`<form id="comment"><textarea name="text" aria-label="${tr("Comment")}" rows="4" placeholder="${tr("Write a comment...")}" maxlength="4000"></textarea>
- <label class="upload">${icon('attach')}<span>${tr("Attach image or video · 25 MB")}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
- <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="outline">${tr("Request changes")}</button>`:''}<button class="primary" value="comment">${tr("Comment")}</button></div></form>`}`)
+function reviewControls(t){
+ if(t.status==='approved')return ''
+ if(db.admin)return t.status!=='ready'?btn('ready',tr('Mark ready for review'),'primary'):''
+ return btn('approve',tr('Approve task'),'primary')
+}
+function approvalWarning(t){
+ const blockers=children(t.id).filter(k=>k.status!=='approved')
+ const guidance=blockers.length?say('Antes de aprobar esta tarea, revisa y aprueba todas sus subtareas. Faltan estas:','Review and approve every subtask before approving this task. Still outstanding:'):''
+ const notReady=t.status!=='ready'?say('El responsable aún debe marcar esta tarea como lista para revisar.','The owner must mark this task ready for review.'):''
+ if(!guidance&&!notReady)return ''
+ return `<div class="guidance" role="alert"><strong>${say('Aún no puedes aprobar esta tarea','This task cannot be approved yet')}</strong>
+ ${guidance?`<p>${guidance}</p>${blockers.map(k=>pageLink(k.id,esc(k.title)+status(k),'childLink')).join('')}`:''}
+ ${notReady?`<p>${notReady}</p>`:''}</div>`
+}
+function mediaHTML(src,mime){
+ return mime.startsWith('image')?`<a href="${src}" target="_blank" rel="noopener"><img src="${src}" loading="lazy" alt="${tr('Attached feedback')}"></a>`:`<video controls preload="metadata" playsinline src="${src}"></video>`
+}
+function inlineMarkdown(value){
+ // Only generate tags from a small allowlist. Text and link attributes are escaped.
+ const token=/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g
+ return value.split(token).map((part,i)=>{
+  if(!(i%2))return esc(part)
+  if(part.startsWith('**'))return '<strong>'+esc(part.slice(2,-2))+'</strong>'
+  if(part.startsWith('*'))return '<em>'+esc(part.slice(1,-1))+'</em>'
+  if(part.startsWith('`'))return '<code>'+esc(part.slice(1,-1))+'</code>'
+  const sep=part.indexOf('](')
+  return `<a href="${esc(part.slice(sep+2,-1))}" rel="noopener noreferrer" target="_blank">${esc(part.slice(1,sep))}</a>`
+ }).join('')
+}
+function markdown(text){
+ let html='',listTag=''
+ for(const line of text.split(/\r?\n/)){
+  const bullet=/^([-*]|\d+\.)\s+/.exec(line)
+  const type=bullet?(/^\d/.test(line)?'ol':'ul'):''
+  if(type!==listTag){
+   if(listTag)html+='</'+listTag+'>'
+   if(type)html+='<'+type+'>'
+   listTag=type
+  }
+  if(bullet){html+='<li>'+inlineMarkdown(line.slice(bullet[0].length))+'</li>';continue}
+  const heading=/^(#{1,3}|>)\s+/.exec(line)
+  const tag=heading?(heading[1]==='>'?'blockquote':'h'+(heading[1].length+1)):'p'
+  if(line.trim())html+='<'+tag+'>'+inlineMarkdown(line.slice(heading?.[0].length||0))+'</'+tag+'>'
+ }
+ return html+(listTag?'</'+listTag+'>':'')
+}
+function commentBox(t){
+ if(t.status==='approved')return ''
+ return `<form id="comment"><div id="replying"></div>
+ <textarea name="text" aria-label="${tr('Comment')}" rows="3" placeholder="${tr('Write a comment...')}" maxlength="4000"></textarea>
+ <label class="upload">${icon('attach')}<span>${tr('Attach image or video · 25 MB')}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
+ <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="outline">${tr('Request changes')}</button>`:''}<button class="primary" value="comment">${tr('Comment')}</button></div></form>`
+}
+function discussion(t){
+ const {notes,total,pages,page:p}=thread
+ const pager=`<div class="pager">${p>1?action('turn',p-1,'‹','outline',say('Anterior','Previous')):''}
+ <span>${p} / ${pages}</span>${p<pages?action('turn',p+1,'›','outline',say('Siguiente','Next')):''}</div>`
+ return `<section class="discussion"><div class="line"><h3>${tr('Feedback')} · ${total}</h3>${pages>1?pager:''}</div>
+ ${commentBox(t)}
+ ${notes.map(n=>`<div class="note"><div class="line"><strong>${esc(n.author)}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
+ ${n.reply?`<blockquote>${esc(n.quoted_author)} · ${esc(n.quote||say('Adjunto','Attachment'))}</blockquote>`:''}
+ ${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
+ ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
+ ${t.status!=='approved'?action('reply',n.id,say('Responder','Reply'),'reply'):''}</div>`).join('')||`<p class="muted">${tr('No comments yet.')}</p>`}
+ ${pages>1?pager:''}</section>`
+}
+function drawDetail(){
+ const t=active, kids=children(t.id), parent=tasks.find(k=>k.id===t.parent)
+ const adminTools=db.admin?`<div class="tools">${action('edit',t.id,icon('edit',15)+say('Editar','Edit'),'outline',say('Editar','Edit'))}${action('sub',t.id,icon('plus',16)+say('Subtarea','Subtask'),'outline',say('Añadir subtarea','Add subtask'))}</div>`:''
+ const path=`<div class="crumb">${esc([t.area,t.section].filter(Boolean).join(' / '))}${parent?' / '+pageLink(parent.id,esc(parent.title)):''}</div>`
+ const body=`<div class="detail-body"><div class="line">${status(t)}${reviewControls(t)}</div><div id="guidance"></div>
+ <div class="workspace-grid"><div class="description">
+ <div class="line"><h3>${say('Descripción','Description')}</h3>${adminTools}</div>
+ <div class="md">${markdown(t.description||'')||`<p class="muted">${say('Sin descripción','No description')}</p>`}</div>
+ ${t.assets.map(a=>mediaHTML('/asset/'+a.id,a.mime)).join('')}
+ ${kids.length?`<h3 class="kidTitle">${say('Subtareas','Subtasks')} · ${kids.filter(k=>k.status==='approved').length}/${kids.length}</h3>${kids.map(k=>pageLink(k.id,esc(k.title)+status(k),'childLink')).join('')}`:''}
+ </div>${discussion(t)}</div></div>`
+ if(!full){
+  popup(t.title,path+pageLink(t.id,icon('expand',16)+say('Abrir página completa','Open full page'),'wideLink',thread.page)+body)
+  modal.classList.add('quick')
+  return
+ }
+ const sequence=ordered(), index=sequence.indexOf(t)
+ const prev=sequence[index-1],next=sequence[index+1]
+ document.title=t.title+' · Handoff'
+ $('.content').innerHTML=`<div class="detail"><div class="line detail-nav">
+ ${btn('back','← '+tr('Tasks'),'outline')}
+ <div class="pager">${prev?pageLink(prev.id,'‹ '+say('Anterior','Previous')):''}<span>${index+1} / ${sequence.length}</span>${next?pageLink(next.id,say('Siguiente','Next')+' ›'):''}</div></div>
+ ${path}<h1>${esc(t.title)}</h1>${body}</div>`
+}
+function ordered(){
+ const result=[]
+ function walk(t){result.push(t);children(t.id).forEach(walk)}
+ const groups=new Map()
+ for(const t of tasks.filter(k=>!k.parent)){
+  if(!groups.has(t.area))groups.set(t.area,new Map())
+  const sections=groups.get(t.area)
+  if(!sections.has(t.section))sections.set(t.section,[])
+  sections.get(t.section).push(t)
+ }
+ for(const sections of groups.values())for(const roots of sections.values())roots.forEach(walk)
+ return result
+}
+async function details(id,p=1,isPage=false){
+ const current=++generation
+ const t=tasks.find(k=>k.id===id)
+ if(!t){resetRoute();render();notice(tr('Task not found.'));return}
+ const data=await api('thread',{id,page:p})
+ if(current!==generation)return
+ active=t;thread=data;full=isPage;replyTo=null
+ drawDetail()
+ if(isPage)window.scrollTo(0,0)
+}
+function confirmReview(){
+ const message=approvalWarning(active)
+ if(message){
+  $('#guidance').innerHTML=message
+  $('#guidance').scrollIntoView({block:'nearest'})
+  return
+ }
+ $('#guidance').innerHTML=`<div class="guidance"><strong>${tr('Approve task?')}</strong><p>${tr('Approval closes this task and its feedback.')}</p>
+ <div class="actions">${btn('cancelConfirm',say('Cancelar','Cancel'),'outline')}${btn('confirm',tr('Confirm approval'),'primary')}</div></div>`
+}
+function editTask(t=null,parent=null,defaults={}){
+ draftFiles=[];removed=[]
+ const item=t||{}
+ const area=item.area||defaults.area||parent?.area||tasks[0]?.area||'General'
+ const parentId=parent?.id||item.parent||0
+ const excluded=new Set()
+ function exclude(k){excluded.add(k.id);children(k.id).forEach(exclude)}
+ if(t)exclude(t)
+ const command=(name,caption,title)=>btn('format',caption,'square',`data-format="${name}" title="${title}" aria-label="${title}"`)
+ const heading=t?say('Editar tarea','Edit task'):parent?say('Nueva subtarea','New subtask'):tr('New task')
+ popup(heading,`<form id="task" data-item="${item.id||0}" data-revision="${item.revision||0}">
+ <label>${tr('Task name')}<input name="title" value="${esc(item.title||'')}" autocomplete="off" required maxlength="240" autofocus></label>
+ <label>${say('Tarea principal','Parent task')}<select name="parent">
+ <option value="0">${say('Ninguna · Tarea independiente','None · Standalone task')}</option>
+ ${ordered().filter(k=>!excluded.has(k.id)).map(k=>`<option value="${k.id}" ${parentId===k.id?'selected':''}>${esc([k.area,k.section,k.title].filter(Boolean).join(' / '))}</option>`).join('')}</select></label>
+ <div id="placement" ${parentId?'hidden':''}>
+ <label>${tr('Group')}<input name="area" value="${esc(area)}" maxlength="120" list="areas" placeholder="General"></label><datalist id="areas">${options(tasks.map(k=>k.area))}</datalist>
+ <label>${tr('Section (optional)')}<input name="section" value="${esc(item.section||defaults.section||'')}" list="sections" maxlength="120"></label><datalist id="sections">${options(tasks.filter(k=>k.area===area).map(k=>k.section))}</datalist></div>
+ <div class="line"><strong>${say('Descripción opcional','Optional description')}</strong>${btn('preview',say('Vista previa','Preview'),'reply')}</div>
+ <div class="editorbox"><div class="format">${command('heading','H',say('Título','Heading'))}${command('bold','<strong>B</strong>',say('Negrita','Bold'))}${command('italic','<em>I</em>',say('Cursiva','Italic'))}${command('list','• ≡',say('Lista','List'))}${command('link','↗',say('Enlace','Link'))}<small>Markdown</small></div>
+ <textarea name="description" rows="5" aria-label="${say('Descripción','Description')}" maxlength="30000" placeholder="${say('Explica qué debe revisar el cliente…','Explain what the client should review…')}">${esc(item.description||'')}</textarea><div class="md" id="preview" hidden></div></div>
+ <label id="dropzone">${icon('attach')}${say('Adjunta o arrastra imágenes, GIF o vídeos · 25 MB','Attach or drop images, GIFs or videos · 25 MB')}<input multiple type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
+ <div id="files"></div>
+ ${t&&t.status!=='pending'?`<p class="muted">${say('Si cambias el contenido, se solicitará una nueva revisión.','Changing content requires a new review.')}</p>`:''}
+ <div class="actions">${btn('close',say('Cancelar','Cancel'),'outline')}<button class="primary">${t?say('Guardar cambios','Save changes'):tr('Create task')}</button></div></form>`)
+ modal.classList.add('editor')
+ drawFiles()
+ $('#task input').focus()
+}
+function drawFiles(){
+ const t=tasks.find(k=>k.id===+$('#task').dataset.item)
+ const remove=say('Quitar','Remove')
+ $('#files').innerHTML=(t?.assets||[]).filter(a=>!removed.includes(a.id)).map(a=>`<div class="fileRow">${mediaHTML('/asset/'+a.id,a.mime)}${action('removeAsset',a.id,remove,'reply')}</div>`).join('')+
+ draftFiles.map((f,i)=>`<div class="fileRow">${esc(f.name)}${action('dropFile',i,remove,'reply')}</div>`).join('')
+}
+function addFiles(files){
+ const next=[...draftFiles,...files]
+ if(next.length>12||next.reduce((n,f)=>n+f.size,0)>25*1024**2)return notice(say('Máximo 12 archivos y 25 MB en total.','Maximum 12 files and 25 MB total.'))
+ draftFiles=next
+ drawFiles()
+}
+function readMedia(file){
+ return new Promise((ok,fail)=>{
+  const reader=new FileReader()
+  reader.onload=()=>ok(reader.result.split(',')[1])
+  reader.onerror=()=>fail(Error(tr('Cannot read this file.')))
+  reader.readAsDataURL(file)
+ })
+}
+function formatText(kind){
+ const box=$('#task textarea')
+ const [left,right]={heading:['## ',''],bold:['**','**'],italic:['*','*'],list:['- ',''],link:['[','](https://)']}[kind]
+ const start=box.selectionStart
+ const value=box.value.slice(start,box.selectionEnd)||say('texto','text')
+ box.setRangeText(left+value+right)
+ box.focus()
+ box.setSelectionRange(start+left.length,start+left.length+value.length)
+}
+function trashView(){
+ const items=db.trash.filter(k=>k.client===client.id)
+ popup(say('Papelera','Trash'),items.map(t=>`<div class="fileRow"><span>${esc(t.title)}<br><small>${esc(t.area)}</small></span>${action('restore',t.id,say('Restaurar','Restore'),'outline')}</div>`).join('')||`<p>${say('La papelera está vacía.','Trash is empty.')}</p>`)
+}
+function setReply(id){
+ replyTo=thread.notes.find(n=>n.id===id)||null
+ $('#replying').innerHTML=replyTo?`<blockquote>${small('noReply','close',tr('Close'))}${esc(replyTo.author)} · ${esc(replyTo.body.slice(0,120)||say('Adjunto','Attachment'))}</blockquote>`:''
+ $('#comment textarea').focus()
+}
+async function refreshDetail(op){
+ const previous=active.id
+ try{
+  await api(op,{id:previous})
+ }catch(e){
+  if(op==='approve'&&e.message==='Approve all subtasks first.'){
+   await load()
+   if(!route())await details(previous)
+   return confirmReview()
+  }
+  throw e
+ }
+ modal.close()
+ await load()
+ notice(op==='ready'?tr('Ready for review'):tr('Task approved'))
 }
 function credentials(info){
  popup(tr('Client access'),`<p>${esc(client.name)} · ${tr("Save this password now. It won’t be shown again.")}</p>
@@ -231,25 +503,56 @@ function credentials(info){
 const options=arr=>[...new Set(arr.filter(Boolean))].map(a=>`<option value="${esc(a)}"></option>`).join('')
 async function click(b){
  const {act,id,key,name}=b.dataset
+ const item=tasks?.find(t=>t.id===+id)
  switch(act){
  case 'menu':return root.classList.toggle('show')
  case 'close':return modal.close()
- case 'logout':await api('logout');return login()
+ case 'logout':resetRoute();await api('logout');return login()
  case 'refresh':return load()
- case 'client':reset();root.classList.remove('show');return load(+id)
- case 'Tasks':case 'Feedback':case 'clear':reset();root.classList.remove('show');if(act==='Feedback')page=act;return render()
+ case 'client':resetRoute();reset();root.classList.remove('show');return load(+id)
+ case 'back':case 'Tasks':case 'Feedback':case 'clear':
+  resetRoute();reset();root.classList.remove('show');if(act==='Feedback')page=act;return load()
+ case 'open':await load();return details(+id)
+ case 'fold':if(folds.has(+id))folds.delete(+id);else folds.add(+id);return list()
+ case 'turn':
+  if(full){location.hash='/task/'+active.id+'/'+id;return}
+  return details(active.id,+id)
+ case 'new':return editTask()
+ case 'edit':return editTask(item)
+ case 'sub':return editTask(null,item)
+ case 'sectionAdd':case 'groupAdd':return editTask(null,null,{area:item.area,section:act==='sectionAdd'?item.section:''})
+ case 'sectionEdit':case 'groupEdit':{
+  const group=act==='groupEdit'
+  return popup(say('Cambiar nombre','Rename'),`<form id="rename" data-item="${id}" data-group="${group}"><label>${say('Nombre','Name')}<input name="name" required maxlength="120" value="${esc(group?item.area:item.section)}" autofocus></label><button class="primary">${say('Guardar','Save')}</button></form>`)
+ }
+ case 'trash':return popup(say('¿Mover a la papelera?','Move to trash?'),`<p><strong>${esc(item.title)}</strong></p><p>${say('Se ocultarán esta tarea y sus subtareas. Puedes restaurarlas con todos sus comentarios desde la papelera.','This task and its subtasks will be hidden. You can restore them with their comments from Trash.')}</p>${action('archive',item.id,say('Mover a la papelera','Move to trash'),'primary danger')}`)
+ case 'archive':await api('trash',{id:+id});modal.close();return load()
+ case 'bin':return trashView()
+ case 'restore':await api('restore',{id:+id});await load();return trashView()
+ case 'reply':return setReply(+id)
+ case 'noReply':return setReply(null)
+ case 'dropFile':draftFiles.splice(+id,1);return drawFiles()
+ case 'removeAsset':removed.push(+id);return drawFiles()
+ case 'format':return formatText(b.dataset.format)
+ case 'preview':{
+  const box=$('#task textarea'), preview=$('#preview')
+  preview.hidden=!preview.hidden
+  box.hidden=!preview.hidden
+  $('.format').hidden=!preview.hidden
+  preview.innerHTML=markdown(box.value)||'—'
+  b.textContent=preview.hidden?say('Vista previa','Preview'):say('Escribir','Write')
+  return
+ }
+ case 'approve':return confirmReview()
+ case 'cancelConfirm':$('#guidance').innerHTML='';return
+ case 'confirm':case 'ready':return refreshDetail(act==='ready'?'ready':'approve')
  case 'filter':filter=key;collapsed.clear();return render()
  case 'collapse':search='';collapsed=collapsed.size?new Set():new Set(tasks.map(t=>t.area));return render()
  case 'area':if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);search='';return render()
- case 'open':await load();return details(+id)
  case 'addClient':return popup(tr('Add client'),`<form id="client"><label>${tr("Client name")}<input name="name" maxlength="60" required autofocus></label><p class="muted">${tr("A private client account will be created automatically.")}</p><button class="primary">${tr("Create client")}</button></form>`)
  case 'access':return popup(tr('Client access'),`<p>${tr("Username")}: <strong>${esc(client.username)}</strong></p><p>${tr("Generate a password for the first sign-in or replace the current one. This signs the client out of all sessions.")}</p>${btn('password',tr('Generate new password'),'primary')}`)
  case 'password':return credentials(await api('reset',{client:client.id}))
- case 'new':return popup(tr('New task'),`<form id="task"><p>${esc(client.name)}</p><label>${tr("Task name")}<input name="title" required maxlength="240" autofocus></label>
- <label>${tr("Group")}<input name="area" required maxlength="120" list="areas" placeholder="${tr("Choose or type a group")}"></label><datalist id="areas">${options(tasks.map(t=>t.area))}</datalist>
- <label>${tr("Section (optional)")}<input name="section" list="sections" maxlength="120"></label><datalist id="sections"></datalist><button class="primary">${tr("Create task")}</button></form>`)
- case 'approve':return popup(tr('Approve task?'),`<p>${esc(active.title)}</p><p>${tr("Approval closes this task and its feedback.")}</p>${btn('confirm',tr('Confirm approval'),'primary')}`)
- case 'confirm':case 'ready':await api(act==='ready'?'ready':'approve',{id:active.id});await load();modal.close();return notice(act==='ready'?tr('Ready for review'):tr('Task approved'))
+
  }
 }
 async function submit(form,button){
@@ -258,22 +561,33 @@ async function submit(form,button){
  case 'login':await api('login',args);return load()
  case 'client':{
   const result=await api('client',args)
-  reset();await load(null,result.username);return credentials(result)
+  resetRoute();reset();await load(null,result.username);return credentials(result)
  }
- case 'task':await api('task',{...args,client:client.id});reset();await load();modal.close();return notice(tr('Task created'))
+ case 'rename':{
+  await api('rename',{id:+form.dataset.item,group:form.dataset.group==='true',name:args.name})
+  modal.close();reset();return load()
+ }
+ case 'task':{
+  const id=+form.dataset.item
+  const files=await Promise.all(draftFiles.map(readMedia))
+  const parent=+args.parent||null
+  await api(id?'edit':'task',{...args,area:args.area.trim()||'General',client:client.id,parent,id,revision:+form.dataset.revision,files,remove:removed})
+  if(parent)folds.delete(parent)
+  modal.close();reset();await load();return notice(id?say('Cambios guardados','Changes saved'):tr('Task created'))
+ }
  case 'comment':{
   const file=form.querySelector('input').files[0]
   if(file){
    if(file.size>25*1024**2)throw Error(tr('Maximum file size is 25 MB.'))
-   args.file=await new Promise((ok,fail)=>{
-    const reader=new FileReader()
-    reader.onload=()=>ok(reader.result.split(',')[1])
-    reader.onerror=()=>fail(Error(tr('Cannot read this file.')))
-    reader.readAsDataURL(file)
-   })
+   args.file=await readMedia(file)
   }
-  await api(button.value,{...args,id:active.id});await load();return details(active.id)
+  const taskId=active.id
+  await api(button?.value||'comment',{...args,id:taskId,reply:replyTo?.id})
+  if(full)history.replaceState(null,'','#/task/'+taskId+'/1')
+  await load()
+  if(!full)return details(taskId)
  }
+
  }
 }
 async function run(b,fn){
@@ -288,11 +602,21 @@ document.onsubmit=e=>{e.preventDefault();run(e.submitter,()=>submit(e.target,e.s
 document.oninput=({target:t})=>{
  if(t.type==='search'){search=t.value;list()}
  if(t.name==='area')$('#sections').innerHTML=options(tasks.filter(x=>x.area===t.value).map(x=>x.section))
+ if(t.name==='parent')$('#placement').hidden=!!+t.value
+ if(t.type==='file'&&t.closest('#dropzone')){addFiles(t.files);t.value='';return}
  if(t.type==='file')$('.upload span').textContent=t.files[0]?.name||tr('Attach image or video · 25 MB')
+}
+modal.onclose=()=>{if(!modal.open)modal.replaceChildren()}
+globalThis.onhashchange=()=>{
+ if(!db)return
+ modal.close()
+ full=false
+ setLocale()
+ run(null,()=>load())
 }
 async function init(){
  const password=location.hash.slice(1)
- if(password){
+ if(password&&!route()){
   history.replaceState(null,'','/')
   await api('login',{username:'admin',password})
  }

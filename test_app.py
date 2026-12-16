@@ -164,3 +164,30 @@ class Delivery(unittest.TestCase):
         self.assertEqual(newest["notes"][0]["quote"],"Comment 0")
         self.assertEqual(len(self.call("admin","thread",id=1,page=2)["notes"]),3)
         self.assertEqual(self.call("R","state",compact=True)["tasks"][0]["count"],13)
+
+    def test_existing_database_upgrade(self):
+        import sqlite3
+        from contextlib import closing
+        legacy=self.s.db.parent/'legacy'
+        legacy.mkdir()
+        with closing(sqlite3.connect(legacy/'handoff.sqlite3')) as db,db:
+            db.executescript("""
+                CREATE TABLE clients(id INTEGER PRIMARY KEY,name TEXT,username TEXT,digest TEXT);
+                CREATE TABLE tasks(id INTEGER PRIMARY KEY,client INTEGER,area TEXT,section TEXT,title TEXT,status TEXT);
+                CREATE TABLE notes(id INTEGER PRIMARY KEY,task INTEGER,author TEXT,body TEXT,stamp INTEGER,kind TEXT,mime TEXT,media BLOB);
+                INSERT INTO clients VALUES(1,'Studio','studio',NULL);
+                INSERT INTO tasks VALUES(20,1,'Home','Hero','Video','ready');
+                INSERT INTO notes VALUES(10,20,'Studio','Keep me',1,'comment','image/gif',X'47494638');
+            """)
+        server.initialize(legacy)
+        path=server.initialize(legacy)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute('SELECT id,title,status,parent FROM tasks').fetchall(),[(20,'Video','ready',None)])
+            self.assertEqual(db.execute('SELECT id,task,body,media FROM notes').fetchall(),[(10,20,'Keep me',b'GIF8')])
+
+    def test_invalid_reply_leaves_database_unchanged(self):
+        self.call("admin", "comment", id=1, text="Original")
+        note = self.call("admin", "thread", id=1)["notes"][0]["id"]
+        before = self.s.db.read_bytes()
+        self.call("admin", "comment", 400, id=2, text="Wrong thread", reply=note)
+        self.assertEqual(self.s.db.read_bytes(), before)
