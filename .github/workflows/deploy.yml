@@ -1,0 +1,36 @@
+name: Deploy Handoff
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run application tests
+        run: |
+          python3 -B -m unittest
+          node --test test_language.js
+      - name: Request deployment
+        env:
+          DEPLOY_URL: ${{ secrets.EASYPANEL_DEPLOY_URL }}
+        run: |
+          set -eu
+          status=$(curl --silent --proto '=https' --max-time 90 --output /dev/null --write-out '%{http_code}' "$DEPLOY_URL")
+          case "$status" in
+            2??) echo "Deployment request accepted ($status)" ;;
+            *) echo "Deployment request failed ($status)"; exit 1 ;;
+          esac

@@ -37,3 +37,8 @@ The demo is used only on the first startup of an empty database. Override HANDOF
 with single-line JSON in this format: ["Studio","studio",[["Website","Home",["Copy","Design"]]]].
 The fields are client name, login name and a list of [group, section, task titles].
 Keep customer data outside version control. Remove this variable after initialization.
+
+## Continuous deployment
+Push to main to run both test suites and request an Easypanel deployment.
+Store the HTTPS deployment trigger URL in the repository Actions secret EASYPANEL_DEPLOY_URL.
+The workflow checks request acceptance. Check the service deployment history for build status.
