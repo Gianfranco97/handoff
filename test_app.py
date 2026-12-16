@@ -101,3 +101,66 @@ class Delivery(unittest.TestCase):
         self.call("admin", "ready", id=1)
         self.call("R", "approve", id=1)
         self.call("R", "comment", 409, id=1, text="Late feedback")
+
+    def reviewer(self):
+        self.call("R","login",**self.call("admin","reset",client=1))
+
+    def test_explicit_parent_approval(self):
+        self.reviewer()
+        child=self.call("admin","task",client=1,parent=1,title="Child")["id"]
+        self.call("admin","ready",id=1)
+        self.call("R","approve",409,id=1)
+        self.call("R","comment",id=1,text="General")
+        self.call("admin","ready",id=child)
+        self.call("R","approve",id=child)
+        parent=self.call("R","state")["tasks"][0]
+        self.assertEqual(parent["status"],"ready")
+        self.assertEqual(parent["notes"][0]["body"],"General")
+        self.call("R","approve",id=1)
+        self.assertEqual(self.call("R","state")["tasks"][0]["status"],"approved")
+        self.call("admin","edit",id=child,title="Revised")
+        self.assertEqual(self.call("R","state")["tasks"][0]["status"],"pending")
+
+    def test_tree_trash(self):
+        self.reviewer()
+        child=self.call("admin","task",client=1,parent=1,title="Subtask")["id"]
+        self.call("admin","edit",id=1,title="Revised",description="**Markdown**")
+        self.call("admin","edit",409,id=1,parent=child,title="Cycle")
+        for op in ["edit","trash","restore","move","rename"]:
+            self.call("R",op,403,id=1,title="Blocked")
+        self.call("admin","trash",id=1)
+        self.assertEqual(len(self.call("R","state")["tasks"]),2)
+        self.call("R","comment",404,id=child,text="Archived")
+        self.call("admin","restore",id=1)
+        current=self.call("R","state")["tasks"]
+        self.assertEqual(len(current),4)
+        self.assertEqual(current[0]["description"],"**Markdown**")
+        self.call("admin","move",id=2,before=1)
+        self.assertEqual(self.call("R","state",compact=True)["tasks"][0]["id"],2)
+
+    def test_description_media(self):
+        self.client("Other")
+        self.reviewer()
+        image=b'GIF89a1234567'
+        self.call("admin","edit",id=1,title="Media",files=[base64.b64encode(image).decode()])
+        item=self.call("R","state")["tasks"][0]["assets"][0]
+        url="/asset/"+str(item["id"])
+        self.assertEqual(self.call("R",url),image)
+        self.call("Other",url,404)
+        self.call("admin","trash",id=1)
+        self.call("R",url,404)
+        self.call("admin","restore",id=1)
+        self.call("admin","edit",title="Media",id=1,remove=[item["id"]])
+        self.call("R",url,404)
+
+    def test_page_and_reply(self):
+        self.reviewer()
+        for i in range(12):
+            self.call("R","comment",id=1,text="Comment "+str(i))
+        self.call("admin","comment",id=1,text="Answer",reply=1)
+        self.call("admin","comment",400,id=2,text="Wrong thread",reply=1)
+        newest=self.call("R","thread",id=1,page=1)
+        self.assertEqual((newest["pages"],len(newest["notes"])),(2,10))
+        self.assertEqual(newest["notes"][0]["quote"],"Comment 0")
+        self.assertEqual(len(self.call("admin","thread",id=1,page=2)["notes"]),3)
+        self.assertEqual(self.call("R","state",compact=True)["tasks"][0]["count"],13)

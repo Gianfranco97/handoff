@@ -42,3 +42,6 @@ Keep customer data outside version control. Remove this variable after initializ
 Push to main to run both test suites and request an Easypanel deployment.
 Store the HTTPS deployment trigger URL in the repository Actions secret EASYPANEL_DEPLOY_URL.
 The workflow checks request acceptance. Check the service deployment history for build status.
+
+## Task data
+The first start on an older database adds task hierarchy, ordering, revisions, description media and reply metadata in a transaction. Keep a backup of the stopped volume before updating. Existing tasks remain top-level; groups and sections stay organizational labels. All active tasks and subtasks count individually. The client must approve each ready task separately, including parents. Archiving hides a branch and its files; restoring preserves its discussion. Changing content requires review again, including previously approved ancestors. The compact state API omits note bodies; thread pages return ten entries, newest first.

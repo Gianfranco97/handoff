@@ -54,15 +54,139 @@ def field(data, key, required=True, size=120):
         raise Problem(400, "Check the " + key + " field.")
     return value.strip()
 
-def state(db, uid):
+def upgrade(db):
+    # All additions preserve the IDs used by existing sessions, links and feedback.
+    for table, columns in {
+        'tasks': {'parent':'INTEGER','description':"TEXT DEFAULT ''",'archived':'INTEGER',
+                  'position':'INTEGER DEFAULT 0','revision':'INTEGER DEFAULT 0'},
+        'notes': {'reply':'INTEGER'}
+    }.items():
+        existing={r[1] for r in db.execute('PRAGMA table_info('+table+')')}
+        for name,kind in columns.items():
+            if name not in existing:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {kind}')
+    db.execute('''CREATE TABLE IF NOT EXISTS assets(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, task INTEGER, mime TEXT, media BLOB)''')
+    db.execute('CREATE INDEX IF NOT EXISTS note_task ON notes(task,id)')
+    db.execute('CREATE INDEX IF NOT EXISTS task_parent ON tasks(parent)')
+
+def state(db, uid, compact=False):
     clients = [dict(c) for c in db.execute(
         'SELECT id,name,username FROM clients WHERE ?=0 OR id=? ORDER BY id',(uid,uid))]
-    tasks = {t['id']:dict(t,notes=[]) for t in db.execute(
-        'SELECT * FROM tasks WHERE ?=0 OR client=? ORDER BY id',(uid,uid))}
-    for n in db.execute("""SELECT n.id,task,author,body,stamp,kind,mime FROM notes n
-            JOIN tasks t ON n.task=t.id WHERE ?=0 OR client=? ORDER BY n.id""",(uid,uid)):
-        tasks[n['task']]['notes'].append(dict(n))
-    return dict(admin=uid==0, clients=clients, tasks=list(tasks.values()))
+    tasks = {t['id']:dict(t,notes=[],assets=[]) for t in db.execute(
+        """SELECT t.*, (SELECT count(*) FROM notes WHERE task=t.id) AS count
+        FROM tasks t WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY position,id""",(uid,uid))}
+    for a in db.execute('''SELECT a.id,task,mime FROM assets a JOIN tasks t ON t.id=a.task
+             WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY a.id''',(uid,uid)):
+        tasks[a['task']]['assets'].append(dict(a))
+    if not compact:
+        for n in db.execute("""SELECT n.id,task,author,body,stamp,kind,mime,reply FROM notes n
+                JOIN tasks t ON n.task=t.id WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY n.id""",(uid,uid)):
+            tasks[n['task']]['notes'].append(dict(n))
+    trash=[] if uid else [dict(t) for t in db.execute(
+        'SELECT id,client,title,parent,area FROM tasks WHERE archived=id ORDER BY id DESC')]
+    return dict(admin=uid==0, clients=clients, tasks=list(tasks.values()),trash=trash)
+
+def comments(db, task, page):
+    if type(page) is not int or page < 1:
+        raise Problem(400,'Invalid input.')
+    total=db.execute('SELECT count(*) FROM notes WHERE task=?',(task,)).fetchone()[0]
+    pages=max(1,(total+9)//10)
+    page=min(page,pages)
+    rows=db.execute("""SELECT n.id,n.author,n.body,n.stamp,n.kind,n.mime,n.reply,
+        substr(p.body,1,160) AS quote,p.author AS quoted_author
+        FROM notes n LEFT JOIN notes p ON n.reply=p.id AND p.task=n.task
+        WHERE n.task=? ORDER BY n.id DESC LIMIT 10 OFFSET ?""",(task,(page-1)*10))
+    return dict(notes=[dict(n) for n in rows],page=page,pages=pages,total=total)
+
+def subtree(db, root):
+    return [r[0] for r in db.execute("""WITH RECURSIVE tree(id) AS (
+        SELECT ? UNION SELECT t.id FROM tasks t JOIN tree ON t.parent=tree.id
+        ) SELECT id FROM tree""",(root,))]
+
+def reopen(db, parent):
+    while parent is not None:
+        db.execute("""UPDATE tasks SET status=CASE WHEN status='approved' THEN 'pending'
+                   ELSE status END, revision=revision+1 WHERE id=?""",(parent,))
+        parent=db.execute('SELECT parent FROM tasks WHERE id=?',(parent,)).fetchone()[0]
+
+def save_item(db,d,client,old=None):
+    run=db.execute
+    title=field(d,'title',size=240)
+    parent=d.get('parent',old['parent'] if old else None)
+    if parent is not None:
+        target=run('SELECT * FROM tasks WHERE id=? AND client=? AND archived IS NULL',
+                   (parent,client)).fetchone()
+        if type(parent) is not int or not target or (old and parent in subtree(db,old['id'])):
+            raise Problem(409,'Invalid parent.')
+        area,section=target['area'],target['section']
+    else:
+        area=field(d,'area') if 'area' in d else (old['area'] if old else 'General')
+        section=field(d,'section',False) if 'section' in d else (old['section'] if old else '')
+    body=field(d,'description',False,30000) if 'description' in d else (old['description'] if old else '')
+    values=(title,body,parent,area,section)
+    if old:
+        item=old['id']
+        if d.get('revision',old['revision'])!=old['revision']:
+            raise Problem(409,'This task has changed. Refresh and try again.')
+        if old['parent']!=parent:
+            reopen(db,old['parent'])
+        if (area,section)!=(old['area'],old['section']):
+            db.executemany('UPDATE tasks SET area=?,section=?,revision=revision+1 WHERE id=?',
+                           [(area,section,i) for i in subtree(db,item)])
+        run("""UPDATE tasks SET title=?,description=?,parent=?,area=?,section=?,
+            revision=revision+1 WHERE id=?""",(*values,item))
+        if (title,body,parent)!=(old['title'],old['description'],old['parent']) or d.get('files') or d.get('remove'):
+            run("UPDATE tasks SET status='pending' WHERE id=?",(item,))
+            reopen(db,parent)
+    else:
+        item=run("""INSERT INTO tasks(title,description,parent,area,section,client,position)
+                 VALUES(?,?,?,?,?,?,(SELECT coalesce(max(position),0)+1 FROM tasks))""",
+                 (*values,client)).lastrowid
+        reopen(db,parent)
+    files=d.get('files',[])
+    remove=d.get('remove',[])
+    if not isinstance(files,list) or not isinstance(remove,list) or len(files)>12:
+        raise Problem(400,'Invalid input.')
+    for key in remove:
+        if not run('DELETE FROM assets WHERE id=? AND task=?',(key,item)).rowcount:
+            raise Problem(409,'This task has changed. Refresh and try again.')
+    for encoded in files:
+        mime,blob=media(encoded)
+        if not mime:
+            raise Problem(400,'Invalid input.')
+        run('INSERT INTO assets(task,mime,media) VALUES(?,?,?)',(item,mime,blob))
+    return dict(id=item)
+
+def manage(db,d,t):
+    run=db.execute
+    op=d['op']
+    item=t['id']
+    if op=='edit':
+        return save_item(db,d,t['client'],t)
+    if op=='trash':
+        db.executemany('UPDATE tasks SET archived=?,revision=revision+1 WHERE id=? AND archived IS NULL',
+                       [(item,k) for k in subtree(db,item)])
+        reopen(db,t['parent'])
+    elif op=='move':
+        siblings=[r[0] for r in run("""SELECT id FROM tasks WHERE client=? AND parent IS ?
+            AND area=? AND section=? AND archived IS NULL AND id!=? ORDER BY position,id""",
+            (t['client'],t['parent'],t['area'],t['section'],item))]
+        before=d.get('before')
+        if before is not None and before not in siblings:
+            raise Problem(409,'Invalid position.')
+        siblings.insert(siblings.index(before) if before else len(siblings),item)
+        run_many=[(i,k) for i,k in enumerate(siblings)]
+        db.executemany('UPDATE tasks SET position=? WHERE id=?',run_many)
+    elif op=='rename':
+        name=field(d,'name')
+        if d.get('group'):
+            run('UPDATE tasks SET area=?,revision=revision+1 WHERE client=? AND area=?',
+                (name,t['client'],t['area']))
+        else:
+            run('UPDATE tasks SET section=?,revision=revision+1 WHERE client=? AND area=? AND section=?',
+                (name,t['client'],t['area'],t['section']))
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
@@ -108,9 +232,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path in assets:
                     name,mime=assets[self.path]
                     return self.send(200,(ROOT/name).read_bytes(),mime)
-                if not re.fullmatch('/file/[0-9]{1,18}',self.path):
+                if not re.fullmatch('/(?:file|asset)/[0-9]{1,18}',self.path):
                     raise Problem(404,'Not found.')
-                data={'op':'file','id':int(self.path[6:])}
+                _,kind,key=self.path.split('/')
+                data={'op':kind,'id':int(key)}
             else:
                 if self.path!='/api' or self.headers.get_content_type()!='application/json':
                     raise Problem(400,'Invalid request.')
@@ -118,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<=36*1024**2:
                     raise Problem(413,'Request too large.')
                 data=json.loads(self.rfile.read(length))
-                if not isinstance(data,dict) or data.get('op')=='file':
+                if not isinstance(data,dict) or data.get('op') in ('file','asset'):
                     raise Problem(400,'Invalid request.')
             with closing(sqlite3.connect(self.server.db,timeout=10)) as db, db:
                 db.row_factory=sqlite3.Row
@@ -168,8 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             run('DELETE FROM sessions WHERE token=?',(token,))
             return
         if op=='state':
-            return state(db,uid)
-        if (uid and op in ['client','reset','task','ready']) or (not uid and op in ['approve','changes']):
+            return state(db,uid,d.get('compact',False))
+        if (uid and op in ['client','reset','task','ready','edit','trash','restore','rename','move']) or (not uid and op in ['approve','changes']):
             raise Problem(403,'Not allowed.')
         if op=='client':
             name=field(d,'name',size=60)
@@ -186,18 +311,33 @@ class Handler(BaseHTTPRequestHandler):
                 run('UPDATE clients SET digest=? WHERE id=?',(digest(password),c[0]))
                 run('DELETE FROM sessions WHERE uid=?',(c[0],))
                 return dict(username=c[1],password=password)
-            run('INSERT INTO tasks(client,area,section,title) VALUES(?,?,?,?)',
-                (c[0],field(d,'area'),field(d,'section',False),field(d,'title',size=240)))
+            return save_item(db,d,c[0])
+        if op=='restore':
+            row=run('SELECT * FROM tasks WHERE id=? AND archived=id',(d.get('id'),)).fetchone()
+            if not row:
+                raise Problem(404,'Task not found.')
+            if row['parent'] and not run('SELECT 1 FROM tasks WHERE id=? AND archived IS NULL',(row['parent'],)).fetchone():
+                raise Problem(409,'Restore the parent first.')
+            run('UPDATE tasks SET archived=NULL,revision=revision+1 WHERE archived=?',(row['id'],))
+            reopen(db,row['parent'])
             return
-        if op=='file':
-            item=run("""SELECT media,mime FROM notes n JOIN tasks t ON t.id=n.task
-                WHERE n.id=? AND (?=0 OR t.client=?) AND mime IS NOT NULL""",(d['id'],uid,uid)).fetchone()
+        if op in ('file','asset'):
+            table='notes' if op=='file' else 'assets'
+            item=run(f"""SELECT media,mime FROM {table} n JOIN tasks t ON t.id=n.task
+                WHERE n.id=? AND archived IS NULL AND (?=0 OR t.client=?) AND mime IS NOT NULL""",(d['id'],uid,uid)).fetchone()
             if not item:
                 raise Problem(404,'Not found.')
             return tuple(item)
-        task=run('SELECT * FROM tasks WHERE id=? AND (?=0 OR client=?)',(d.get('id'),uid,uid)).fetchone()
+        task=run('SELECT * FROM tasks WHERE id=? AND archived IS NULL AND (?=0 OR client=?)',(d.get('id'),uid,uid)).fetchone()
         if not task:
             raise Problem(404,'Task not found.')
+        if op in ('edit','trash','rename','move'):
+            return manage(db,d,task)
+        if op=='thread':
+            return comments(db,task['id'],d.get('page',1))
+        if op=='approve' and run("""SELECT 1 FROM tasks WHERE parent=? AND archived IS NULL
+                                   AND status!='approved' LIMIT 1""",(task['id'],)).fetchone():
+            raise Problem(409,'Approve all subtasks first.')
         status=task['status']
         if op not in ['comment','changes','approve','ready']:
             raise Problem(400,'Unknown action.')
@@ -210,10 +350,13 @@ class Handler(BaseHTTPRequestHandler):
             if not body and not mime:
                 raise Problem(400,'Write a comment or attach a file.')
             author='Owner' if not uid else run('SELECT name FROM clients WHERE id=?',(uid,)).fetchone()[0]
-            run('INSERT INTO notes(task,author,body,stamp,kind,mime,media) VALUES(?,?,?,?,?,?,?)',
-                (task['id'],author,body,int(now),op,mime,blob))
+            reply=d.get('reply')
+            if reply is not None and not run('SELECT 1 FROM notes WHERE id=? AND task=?',(reply,task['id'])).fetchone():
+                raise Problem(400,'Invalid reply.')
+            run('INSERT INTO notes(task,author,body,stamp,kind,mime,media,reply) VALUES(?,?,?,?,?,?,?,?)',
+                (task['id'],author,body,int(now),op,mime,blob,reply))
         if op!='comment':
-            run('UPDATE tasks SET status=? WHERE id=?',('approved' if op=='approve' else op,task['id']))
+            run('UPDATE tasks SET revision=revision+1,status=? WHERE id=?',('approved' if op=='approve' else op,task['id']))
 
 def initialize(folder):
     folder.mkdir(exist_ok=True,mode=0o700,parents=True)
@@ -221,6 +364,7 @@ def initialize(folder):
     with closing(sqlite3.connect(path)) as db, db:
         db.executescript(SCHEMA)
         db.execute('BEGIN IMMEDIATE')
+        upgrade(db)
         if not db.execute('SELECT 1 FROM clients').fetchone():
             name,username,groups=initial()
             db.execute("INSERT INTO clients VALUES(1,?,?,NULL)",(name,username))
