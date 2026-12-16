@@ -1,0 +1,39 @@
+# Handoff
+Double-click Start.command on macOS, or run python3 -B server.py with Python 3.10+ and SQLite.
+Keep the terminal open. Stop with Ctrl+C before restarting. The owner opens automatically.
+If already running, use the original terminal. Use admin and the password printed there to sign back in.
+Passwords for the owner change on restart; existing sessions remain valid for up to 12 hours unless signed out.
+Keep the terminal, browser profile and launch link private.
+
+Use Client access to set the initial client password. Add client generates credentials immediately.
+Copy them before closing the dialog. Resetting a client password ends that client's sessions.
+To test, open http://127.0.0.1:8765/ in a separate private window on this computer.
+Only the owner adds tasks and marks them ready. A client requests changes with feedback or approves.
+Approval closes a task. Development = ready + approved. Progress counts individual checklist items equally.
+One file per comment, up to 25 MB. Video playback depends on browser codecs.
+
+The desktop launcher is local-only. Do not expose the development server to the internet or share the private directory.
+For remote use, provide production hosting with HTTPS, a production server, persistent storage, backups,
+upload validation and resource limits, and replace local owner launch authentication.
+Data including media lives in private/handoff.sqlite3. Back up the private folder while stopped.
+Tests: python3 -B -m unittest -v (isolated temporary databases).
+
+## Language
+Spanish is the default. Choose English or Español on the sign-in page or dashboard.
+The choice is stored per browser. Task names and comments retain their original text.
+Language tests: node --test test_language.js.
+
+## Hosted mode
+Build the Dockerfile and route the HTTPS service domain to internal HTTP port 3000.
+Mount a new named volume at /data, writable by UID 10001. Back up this volume before changing it.
+Set HANDOFF_HOST to the exact public hostname without scheme or path, and HANDOFF_OWNER_SHA256
+to the lowercase SHA-256 hex digest of a random 32-byte URL-safe owner key (hash the encoded text without newline).
+Keep the original key offline. Use admin as username. Do not set a human password.
+Do not expose container ports directly; only the trusted reverse proxy should set X-Forwarded-Proto.
+Use one replica, and keep the volume and owner digest across deployments.
+
+## Initial workspace
+The demo is used only on the first startup of an empty database. Override HANDOFF_SEED
+with single-line JSON in this format: ["Studio","studio",[["Website","Home",["Copy","Design"]]]].
+The fields are client name, login name and a list of [group, section, task titles].
+Keep customer data outside version control. Remove this variable after initialization.
