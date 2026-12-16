@@ -52,3 +52,11 @@ test('Markdown preserves ordered lists and escapes attribute injection',()=>{
  assert.match(html,/<ol><li>First<\/li><li>Second<\/li><\/ol>/)
  assert.doesNotMatch(html,/"onclick="/)
 })
+test('Client access lists editable accounts and individual controls',()=>{
+ const html=workspace(`accountRows([{id:1,username:'ana',configured:true,enabled:true},{id:2,username:'alex',configured:true,enabled:false}])`)
+ assert.match(html,/ana/)
+ assert.match(html,/alex/)
+ assert.match(html,/Quitar acceso/)
+ assert.match(html,/Dar acceso/)
+ assert.match(html,/Editar/)
+})

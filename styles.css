@@ -228,3 +228,26 @@ dialog::backdrop{background:#17243d55}
  .detail-body .primary,.detail-body .outline{font-size:12px;padding:10px}
  #placement:not([hidden]){grid-template-columns:1fr;gap:0}
 }
+
+/* Per-client account management */
+dialog.accessPanel{width:min(580px,95vw)}
+.accountsTop,.accountRow,.accountTools,.passwordLine{display:flex;align-items:center;gap:10px}
+.accountsTop{margin:0 0 20px;overflow-wrap:anywhere;color:#536381}
+.accountRow{border-top:1px solid var(--line);padding:16px 0}
+.accountInfo{flex:1;min-width:0;overflow-wrap:anywhere}
+.accountInfo small{display:block;margin-top:5px}
+.accountInfo small:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#a6afbe;margin-right:6px}
+.accountInfo .on{color:#147955}
+.accountInfo .on:before{background:#1cb27d}
+.accountTools{gap:7px}
+.accountTools .revoke{color:#af3838}
+.accountTools .grant{color:#2058ca}
+.accessPanel .muted,#account .muted{font-size:13px}
+.savedAccess{color:#136348;padding:10px 12px;border-radius:8px;background:#e8f8ef}
+#account label[for]{margin-bottom:7px}
+#account .reply{margin-top:5px}
+@media(max-width:540px){
+ .accountRow{flex-wrap:wrap}
+ .accountTools{width:100%;padding-left:36px}
+ .accessPanel .line{flex-wrap:wrap}
+}

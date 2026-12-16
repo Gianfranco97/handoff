@@ -6,7 +6,7 @@ Passwords for the owner change on restart; existing sessions remain valid for up
 Keep the terminal, browser profile and launch link private.
 
 Use Client access to set the initial client password. Add client generates credentials immediately.
-Copy them before closing the dialog. Resetting a client password ends that client's sessions.
+Copy them before closing the dialog. Changing credentials ends only that user’s sessions.
 To test, open http://127.0.0.1:8765/ in a separate private window on this computer.
 Only the owner adds tasks and marks them ready. A client requests changes with feedback or approves.
 Approval closes a task. Development = ready + approved. Progress counts individual checklist items equally.
@@ -51,3 +51,9 @@ Use the plus beside a group, section or task to add an item there. Use the penci
 Open a title for a quick view or use the expand icon for a shareable page. Task links require sign-in and the correct client account. Use Reply to quote a specific comment. Every page displays ten comments, newest first.
 Descriptions support headings, lists, bold, italics, quotes, inline code and HTTP(S) links. Preview before saving. Attach up to 12 images, GIFs or videos per save (25 MB combined). Files are served only to authorized participants.
 The approval button stays available to clients on open items. It lists outstanding children and links to them. Once every child is approved and the owner has marked the parent ready, the client can explicitly confirm the parent.
+
+## Client accounts
+Open Client access as the workspace owner to add users, change usernames or set a new password.
+Usernames are unique across clients and case-insensitive. Use 12–120 characters for a new password or generate one. Leaving the password blank while editing keeps the current one. Stored passwords are never displayed.
+Revoke access signs that user out on every device. Grant access restores sign-in without restoring old sessions. An account without a password needs one before first use.
+The first startup after upgrading associates legacy sessions and usernames with each client's original account. Existing random keys remain valid and are rehashed after successful login.

@@ -191,3 +191,82 @@ class Delivery(unittest.TestCase):
         before = self.s.db.read_bytes()
         self.call("admin", "comment", 400, id=2, text="Wrong thread", reply=note)
         self.assertEqual(self.s.db.read_bytes(), before)
+
+    def test_account_management(self):
+        self.reviewer()
+        before=self.call("admin","accounts",client=1)
+        self.assertEqual(len(before),1)
+        self.assertNotIn('digest',str(before))
+        for op in ('accounts','account','access'):
+            self.call("R",op,403,client=1,id=before[0]['id'])
+        key='Testing this 2026!'
+        second=self.call("admin","account",client=1,username="Reviewer.2",password=key)
+        self.assertEqual(len(self.call("admin","accounts",client=1)),2)
+        self.call("second","login",username="reviewer.2",password=key)
+        self.assertEqual(len(self.call("second","state")["tasks"]),3)
+        self.assertEqual(self.call("second","state")["clients"][0]["username"],"Reviewer.2")
+        self.call("admin","account",client=1,id=second['id'],username="Reviewer.3")
+        self.call("second","state",401)
+        self.call("old","login",401,username="Reviewer.2",password=key)
+        self.call("second","login",username="Reviewer.3",password=key)
+        self.call("admin","account",client=1,id=second['id'],username="Reviewer.3",password=key+'2')
+        self.call("second","state",401)
+        self.call("second","login",401,username="Reviewer.3",password=key)
+        self.call("second","login",username="Reviewer.3",password=key+'2')
+        self.call("R","state")
+        self.call("admin","access",client=1,id=second['id'],enabled=False)
+        self.call("second","state",401)
+        self.call("second","login",401,username="Reviewer.3",password=key+'2')
+        self.call("R","state")
+        self.call("admin","access",client=1,id=second['id'],enabled=True)
+        self.call("second","state",401)
+        self.call("second","login",username="Reviewer.3",password=key+'2')
+
+    def test_suspended_account_password_edit_does_not_restore_access(self):
+        self.client("Account client")
+        cid = self.call("Account client", "state")["clients"][0]["id"]
+        account = self.call("admin", "accounts", client=cid)[0]
+        self.call("admin", "access", client=cid, id=account["id"], enabled=False)
+        self.call("admin", "account", client=cid, id=account["id"],
+                  username=account["username"], password="replacement-pass-123")
+        self.call("blocked", "login", 401, username=account["username"],
+                  password="replacement-pass-123")
+
+    def test_account_validation(self):
+        self.client("Other")
+        initial=self.call("admin","accounts",client=1)[0]
+        self.assertFalse(initial['configured'])
+        self.call("admin","access",409,client=1,id=initial['id'],enabled=True)
+        self.call("admin","account",404,client=2,id=initial['id'],username='wrong')
+        self.call("admin","account",400,client=1,username='admin',password='not a real key')
+        self.call("admin","account",400,client=1,username='new',password='short')
+        self.call("admin","account",409,client=2,username=initial['username'].upper(),password='not a real key')
+        self.call("admin","account",client=1,id=initial['id'],username='Studio',password='not a real key')
+        self.call('R','login',username='Studio',password='not a real key')
+        self.assertEqual(self.call('R','state')['clients'][0]['username'],'Studio')
+        self.call('Other','state')
+
+    def test_account_upgrade_preserves_sessions_and_disabled_state(self):
+        import sqlite3
+        from contextlib import closing
+        legacy=self.s.db.parent/'legacy-accounts'
+        legacy.mkdir()
+        with closing(sqlite3.connect(legacy/'handoff.sqlite3')) as db,db:
+            db.executescript("""
+                CREATE TABLE clients(id INTEGER PRIMARY KEY,name TEXT,username TEXT,digest TEXT);
+                CREATE TABLE sessions(token TEXT PRIMARY KEY,uid INTEGER,expires REAL);
+                INSERT INTO sessions VALUES('test-token',1,9999999999);
+            """)
+            db.execute("INSERT INTO clients VALUES(1,'Studio','studio',?)",(server.digest('old-key'),))
+        path=server.initialize(legacy)
+        self.s.db=path
+        self.call("admin","login",username="admin",password=self.s.owner)
+        self.call("R","login",username="studio",password="old-key")
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute("SELECT account FROM sessions WHERE token='test-token'").fetchone()[0],1)
+            self.assertTrue(db.execute("SELECT digest FROM accounts").fetchone()[0].startswith("pbkdf2$"))
+        self.call("admin","access",client=1,id=1,enabled=False)
+        server.initialize(legacy)
+        self.call("R","state",401)
+        self.call("R","login",401,username="studio",password="old-key")
+        self.assertEqual(len(self.call("admin","accounts",client=1)),1)

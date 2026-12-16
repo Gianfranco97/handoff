@@ -1,4 +1,10 @@
 const spanish = {
+ "Account not found.":"No se encontró la cuenta.",
+ "Account changed. Reopen client access.":"La cuenta ha cambiado. Vuelve a abrir el acceso del cliente.",
+ "Set a password first.":"Asigna una contraseña primero.",
+ "Invalid username.":"Usa letras sin acentos, números o . _ @ + - . El usuario admin está reservado.",
+ "Username already in use.":"Ese nombre de usuario ya está en uso.",
+ "Use 12 to 120 characters without leading or trailing spaces.":"Usa entre 12 y 120 caracteres sin espacios al principio ni al final.",
  "Invalid parent.":"Elige una tarea principal válida.",
  "Invalid position.":"Solo puedes ordenar tareas del mismo grupo, sección y nivel.",
  "Restore the parent first.":"Restaura primero la tarea principal.",
@@ -495,15 +501,68 @@ async function refreshDetail(op){
  await load()
  notice(op==='ready'?tr('Ready for review'):tr('Task approved'))
 }
-function credentials(info){
- popup(tr('Client access'),`<p>${esc(client.name)} · ${tr("Save this password now. It won’t be shown again.")}</p>
- <label>${tr("Username")}<input readonly value="${esc(info.username)}"></label><label>${tr("Password")}<input readonly value="${info.password}"></label>
- ${btn('close',tr('Done'),'primary')}`)
+let accessUsers=[],accessClient
+function accountRows(users){
+ return users.map(u=>{
+  const label=!u.configured?say('Sin contraseña','No password'):u.enabled?say('Activo','Active'):say('Suspendido','Suspended')
+  const toggle=u.enabled?say('Quitar acceso','Revoke access'):say('Dar acceso','Grant access')
+  return `<div class="accountRow">
+   <span class="avatar">${esc(u.username[0].toUpperCase())}</span>
+   <div class="accountInfo"><strong>${esc(u.username)}</strong><small class="${u.enabled?'on':''}">${label}</small></div>
+   <div class="accountTools">${action('editAccount',u.id,say('Editar','Edit'),'outline')}
+   ${action('toggleAccount',u.id,toggle,u.enabled?'outline revoke':'outline grant')}</div>
+  </div>`
+ }).join('')
 }
+async function accessPanel(message='',created=null){
+ const target=client.id
+ const users=await api('accounts',{client:target})
+ if(!db?.admin||client.id!==target)return
+ accessClient=target
+ accessUsers=users
+ if(created)return accountForm(users.find(u=>u.username===created.username),created.password)
+ popup(tr('Client access'),`<div class="accountsTop">${avatar(client)}<strong>${esc(client.name)}</strong></div>
+ <div class="line"><h3>${say('Usuarios','Users')} · ${users.length}</h3>
+ ${btn('addAccount',icon('plus',16)+say('Añadir usuario','Add user'),'primary')}</div>
+ ${message?`<p role="status" class="savedAccess">${esc(message)}</p>`:''}
+ ${accountRows(users)}
+ <p class="muted">${say('Cada usuario puede ver, comentar y aprobar únicamente las tareas de este cliente.','Each user can view, comment on and approve only this client’s tasks.')}</p>`)
+ modal.classList.add('accessPanel')
+}
+function accountForm(u=null,generated=''){
+ const pending=u&&!u.configured
+ const title=generated?say('Usuario creado','User created'):u?say('Editar usuario','Edit user'):say('Añadir usuario','Add user')
+ const submit=pending?say('Guardar y dar acceso','Save and grant access'):u?say('Guardar cambios','Save changes'):say('Crear usuario','Create user')
+ const help=generated?tr('Save this password now. It won’t be shown again.'):u?.configured?say('Deja la contraseña en blanco para conservar la actual.','Leave the password blank to keep the current one.'):say('Al guardar, este usuario podrá iniciar sesión.','This user can sign in after saving.')
+ popup(title,`<div class="accountsTop">${avatar(client)}<strong>${esc(client.name)}</strong></div>
+ <form id="account" data-user="${u?.id||0}" autocomplete="off">
+ <label>${tr('Username')}<input name="username" value="${esc(u?.username||'')}" autocomplete="off" required maxlength="64" autocapitalize="none" spellcheck="false" autofocus></label>
+ <label for="accountPass">${u?.configured&&!generated?say('Nueva contraseña','New password'):tr('Password')}</label>
+ <div class="passwordLine"><input id="accountPass" name="password" type="${generated?'text':'password'}" autocomplete="new-password" minlength="12" maxlength="120" ${u?.configured?'':'required'} placeholder="${say('Mínimo 12 caracteres','At least 12 characters')}">
+ ${btn('showPassword',generated?say('Ocultar','Hide'):say('Mostrar','Show'),'outline')}</div>
+ ${btn('generatePassword',tr('Generate new password'),'reply')}
+ <p class="muted">${help}</p>
+ ${u?.configured&&!generated?`<p class="muted">${say('Al cambiar los datos se cerrarán las sesiones de este usuario.','Changing credentials signs this user out on all devices.')} ${u.enabled?'':say('El acceso seguirá suspendido.','Access will remain suspended.')}</p>`:''}
+ <div class="actions">${btn('access',say('Volver','Back'),'outline')}<button class="primary">${submit}</button></div></form>`)
+ if(generated)$('#accountPass').value=generated
+}
+function confirmAccess(u){
+ if(!u.configured)return accountForm(u)
+ const title=u.enabled?say('Quitar acceso','Revoke access'):say('Dar acceso','Grant access')
+ const note=u.enabled?say('Se cerrarán todas sus sesiones y no podrá entrar. Su historial se conservará.','All sessions will end and sign-in will be blocked. History will be kept.'):say('Podrá iniciar sesión de nuevo con su contraseña.','They can sign in again with their password.')
+ popup(title,`<p><strong>${esc(u.username)}</strong> · ${esc(client.name)}</p><p>${note}</p>
+ <div class="actions">${btn('access',say('Cancelar','Cancel'),'outline')}${action('applyAccess',u.id,title,u.enabled?'primary danger':'primary')}</div>`)
+}
+function displayPassword(show){
+ $('#accountPass').type=show?'text':'password'
+ $('[data-act="showPassword"]').textContent=show?say('Ocultar','Hide'):say('Mostrar','Show')
+}
+
 const options=arr=>[...new Set(arr.filter(Boolean))].map(a=>`<option value="${esc(a)}"></option>`).join('')
 async function click(b){
  const {act,id,key,name}=b.dataset
  const item=tasks?.find(t=>t.id===+id)
+ const user=accessUsers.find(u=>u.id===+id)
  switch(act){
  case 'menu':return root.classList.toggle('show')
  case 'close':return modal.close()
@@ -550,8 +609,21 @@ async function click(b){
  case 'collapse':search='';collapsed=collapsed.size?new Set():new Set(tasks.map(t=>t.area));return render()
  case 'area':if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);search='';return render()
  case 'addClient':return popup(tr('Add client'),`<form id="client"><label>${tr("Client name")}<input name="name" maxlength="60" required autofocus></label><p class="muted">${tr("A private client account will be created automatically.")}</p><button class="primary">${tr("Create client")}</button></form>`)
- case 'access':return popup(tr('Client access'),`<p>${tr("Username")}: <strong>${esc(client.username)}</strong></p><p>${tr("Generate a password for the first sign-in or replace the current one. This signs the client out of all sessions.")}</p>${btn('password',tr('Generate new password'),'primary')}`)
- case 'password':return credentials(await api('reset',{client:client.id}))
+ case 'access':return accessPanel()
+ case 'addAccount':return accountForm()
+ case 'editAccount':return accountForm(user)
+ case 'showPassword':return displayPassword($('#accountPass').type==='password')
+ case 'generatePassword':{
+  const bytes=crypto.getRandomValues(new Uint8Array(18))
+  $('#accountPass').value=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
+  displayPassword(true)
+  $('#accountPass').select()
+  return
+ }
+ case 'toggleAccount':return confirmAccess(user)
+ case 'applyAccess':
+  await api('access',{client:accessClient,id:user.id,version:user.version,enabled:!user.enabled})
+  return accessPanel(user.enabled?say('Acceso suspendido','Access revoked'):say('Acceso activado','Access granted'))
 
  }
 }
@@ -561,7 +633,14 @@ async function submit(form,button){
  case 'login':await api('login',args);return load()
  case 'client':{
   const result=await api('client',args)
-  resetRoute();reset();await load(null,result.username);return credentials(result)
+  resetRoute();reset();await load(null,result.username);return accessPanel('',result)
+ }
+ case 'account':{
+  const user=accessUsers.find(u=>u.id===+form.dataset.user)
+  if(user&&user.username===args.username.trim()&&!args.password)return accessPanel()
+  await api('account',{...args,client:accessClient,id:user?.id,version:user?.version})
+  await load(accessClient)
+  return accessPanel(user?say('Cambios guardados','Changes saved'):say('Usuario creado','User created'))
  }
  case 'rename':{
   await api('rename',{id:+form.dataset.item,group:form.dataset.group==='true',name:args.name})

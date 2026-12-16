@@ -32,6 +32,83 @@ def digest(password):
     # All account keys are server-generated, high-entropy random tokens.
     return hashlib.sha256(password.encode()).hexdigest()
 
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    value = hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), 600_000)
+    return 'pbkdf2$' + salt + '$' + value.hex()
+
+def matches(password, stored):
+    if not stored:
+        return False
+    if stored.startswith('pbkdf2$'):
+        candidate = password_hash(password, stored.split('$')[1])
+    else:
+        # Legacy client keys were random tokens. Upgrade at successful sign-in.
+        candidate = digest(password)
+    return secrets.compare_digest(candidate, stored)
+
+def initialize_accounts(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS accounts(
+        id INTEGER PRIMARY KEY, client INTEGER NOT NULL REFERENCES clients(id),
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE, digest TEXT,
+        enabled INTEGER NOT NULL, is_primary INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 0)""")
+    db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS primary_account
+                  ON accounts(client) WHERE is_primary=1""")
+    db.execute("""INSERT INTO accounts(client,username,digest,enabled,is_primary)
+        SELECT id,username,digest,digest IS NOT NULL,1 FROM clients c
+        WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE client=c.id AND is_primary=1)""")
+    if 'account' not in {r[1] for r in db.execute('PRAGMA table_info(sessions)')}:
+        db.execute('ALTER TABLE sessions ADD COLUMN account INTEGER')
+    db.execute("""UPDATE sessions SET account=(SELECT id FROM accounts
+        WHERE client=sessions.uid AND is_primary=1) WHERE uid!=0 AND account IS NULL""")
+
+def account_action(db,d):
+    run=db.execute
+    client=d.get('client')
+    if not run('SELECT 1 FROM clients WHERE id=?',(client,)).fetchone():
+        raise Problem(404,'Client not found.')
+    if d['op']=='accounts':
+        return [dict(a) for a in run("""SELECT id,username,enabled,digest IS NOT NULL AS configured,
+            version FROM accounts WHERE client=? ORDER BY is_primary DESC,id""",(client,))]
+    key=d.get('id')
+    current=run('SELECT * FROM accounts WHERE client=? AND id=?',(client,key)).fetchone()
+    if key is not None or d['op']=='access':
+        if not current:
+            raise Problem(404,'Account not found.')
+        if d.get('version',current['version'])!=current['version']:
+            raise Problem(409,'Account changed. Reopen client access.')
+    if d['op']=='access':
+        enabled=d.get('enabled')
+        if type(enabled) is not bool:
+            raise Problem(400,'Invalid input.')
+        if enabled and not current['digest']:
+            raise Problem(409,'Set a password first.')
+        run('UPDATE accounts SET enabled=?,version=version+1 WHERE id=?',(enabled,key))
+    else:
+        username=field(d,'username',size=64)
+        if not re.fullmatch(r'[A-Za-z0-9._@+-]{1,64}',username) or username.lower()=='admin':
+            raise Problem(400,'Invalid username.')
+        password=d.get('password','')
+        if not isinstance(password,str) or (password or not current) and (
+            not 12<=len(password)<=120 or password.strip()!=password):
+            raise Problem(400,'Use 12 to 120 characters without leading or trailing spaces.')
+        if run('SELECT 1 FROM accounts WHERE username=? AND id IS NOT ?',(username,key)).fetchone():
+            raise Problem(409,'Username already in use.')
+        encoded=password_hash(password) if password else current['digest']
+        if not current:
+            key=run('INSERT INTO accounts(client,username,digest,enabled) VALUES(?,?,?,1)',
+                    (client,username,encoded)).lastrowid
+            return dict(id=key)
+        enabled=current['enabled'] if current['digest'] else bool(encoded)
+        run("""UPDATE accounts SET username=?,digest=?,enabled=?,version=version+1
+               WHERE id=?""",(username,encoded,enabled,key))
+        if current['is_primary']:
+            run('UPDATE clients SET username=?,digest=NULL WHERE id=?',(username,client))
+    run('DELETE FROM sessions WHERE account=?',(key,))
+    return dict(id=key)
+
+
 def media(encoded):
     if not encoded:
         return None, None
@@ -270,37 +347,55 @@ class Handler(BaseHTTPRequestHandler):
         run=db.execute
         if op=='login':
             name=field(d,'username')
-            password=field(d,'password')
+            password=d.get('password')
+            if not isinstance(password,str) or not 1<=len(password)<=120:
+                raise Problem(401,'Incorrect username or password.')
+            account=None
             if name=='admin' and secrets.compare_digest(digest(password),self.server.owner_digest):
                 uid=0
             else:
-                row=run('SELECT id FROM clients WHERE username=? AND digest=?',(name,digest(password))).fetchone()
-                if not row:
+                row=run('SELECT * FROM accounts WHERE username=? AND enabled=1',(name,)).fetchone()
+                if not row or not matches(password,row['digest']):
                     raise Problem(401,'Incorrect username or password.')
-                uid=row[0]
+                uid,account=row['client'],row['id']
+                if not row['digest'].startswith('pbkdf2$'):
+                    run('UPDATE accounts SET digest=? WHERE id=?',(password_hash(password),account))
+                    run('UPDATE clients SET digest=NULL WHERE id=?',(uid,))
             key=secrets.token_urlsafe(32)
             run('DELETE FROM sessions WHERE expires<=?',(now,))
-            run('INSERT INTO sessions VALUES (?,?,?)',(digest(key),uid,now+43200))
+            run('INSERT INTO sessions(token,uid,expires,account) VALUES (?,?,?,?)',(digest(key),uid,now+43200,account))
             self.cookie=f'{self.server.cookie_name}={key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+self.server.cookie_flags
             return
         cookie=SimpleCookie(self.headers.get('Cookie','')).get(self.server.cookie_name)
         token=digest(cookie.value if cookie else '')
-        row=run('SELECT uid FROM sessions WHERE token=? AND expires>?',(token,now)).fetchone()
+        row=run('''SELECT uid,account FROM sessions s WHERE token=? AND expires>? AND
+            (uid=0 OR EXISTS (SELECT 1 FROM accounts a WHERE a.id=s.account
+                              AND a.client=s.uid AND a.enabled=1))''',(token,now)).fetchone()
         if not row:
             raise Problem(401,'Sign in to continue.')
         uid=row[0]
         if op=='logout':
             run('DELETE FROM sessions WHERE token=?',(token,))
             return
+        if op in ('accounts','access','account'):
+            if uid:
+                raise Problem(403,'Not allowed.')
+            return account_action(db,d)
         if op=='state':
-            return state(db,uid,d.get('compact',False))
+            result=state(db,uid,d.get('compact',False))
+            if uid:
+                result['clients'][0]['username']=run(
+                    'SELECT username FROM accounts WHERE id=?',(row['account'],)).fetchone()[0]
+            return result
         if (uid and op in ['client','reset','task','ready','edit','trash','restore','rename','move']) or (not uid and op in ['approve','changes']):
             raise Problem(403,'Not allowed.')
         if op=='client':
             name=field(d,'name',size=60)
             username='client-'+secrets.token_hex(4)
             password=secrets.token_urlsafe(18)
-            run('INSERT INTO clients(name,username,digest) VALUES(?,?,?)',(name,username,digest(password)))
+            client=run('INSERT INTO clients(name,username) VALUES(?,?)',(name,username)).lastrowid
+            run('INSERT INTO accounts(client,username,digest,enabled,is_primary) VALUES(?,?,?,1,1)',
+                (client,username,password_hash(password)))
             return dict(username=username,password=password)
         if op in ['reset','task']:
             c=run('SELECT id,username FROM clients WHERE id=?',(d.get('client'),)).fetchone()
@@ -308,8 +403,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(404,'Client not found.')
             if op=='reset':
                 password=secrets.token_urlsafe(18)
-                run('UPDATE clients SET digest=? WHERE id=?',(digest(password),c[0]))
-                run('DELETE FROM sessions WHERE uid=?',(c[0],))
+                primary=run('SELECT id FROM accounts WHERE client=? AND is_primary=1',(c[0],)).fetchone()
+                account_action(db,dict(op='account',id=primary[0],client=c[0],username=c[1],password=password))
                 return dict(username=c[1],password=password)
             return save_item(db,d,c[0])
         if op=='restore':
@@ -370,6 +465,7 @@ def initialize(folder):
             db.execute("INSERT INTO clients VALUES(1,?,?,NULL)",(name,username))
             db.executemany('INSERT INTO tasks(client,area,section,title) VALUES(1,?,?,?)',
                 [(a,s,t) for a,s,items in groups for t in items])
+        initialize_accounts(db)
     return path
 
 def create(folder, port):
