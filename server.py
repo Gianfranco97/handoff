@@ -181,6 +181,38 @@ def subtree(db, root):
         SELECT ? UNION SELECT t.id FROM tasks t JOIN tree ON t.parent=tree.id
         ) SELECT id FROM tree""",(root,))]
 
+def migrate_legacy_tree(db):
+    db.execute('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)')
+    if db.execute("SELECT 1 FROM migrations WHERE name='task-tree-v1'").fetchone():
+        return
+    labels=('Componentes reutilizables','Home','Metodología')
+    clients=[r[0] for r in db.execute('SELECT id FROM clients')]
+    for client in clients:
+        rows=db.execute("""SELECT * FROM tasks WHERE client=? AND parent IS NULL
+            AND area IS NOT NULL AND area!='General' ORDER BY position,id""",(client,)).fetchall()
+        areas={r['area'] for r in rows}
+        wrap=all(label in areas for label in labels)
+        nodes={}
+        def node(key,title,parent,position):
+            if key not in nodes:
+                item=save_item(db,dict(title=title,parent=parent,area='General',section=''),client)['id']
+                db.execute('UPDATE tasks SET position=? WHERE id=?',(position,item))
+                nodes[key]=item
+            return nodes[key]
+        for row in rows:
+            area,section=row['area'],row['section']
+            position=row['position']
+            wrapper=node(('screens',),'Pantallas',None,position) if wrap and area in ('Home','Metodología') else None
+            parent=node(('area',area),area,wrapper,position)
+            if section:
+                parent=node(('section',area,section),section,parent,position)
+            # Keep each original task and its entire existing subtree intact.
+            ids=subtree(db,row['id'])
+            db.executemany("UPDATE tasks SET area='General',section='',revision=revision+1 WHERE id=?",
+                           [(i,) for i in ids])
+            db.execute('UPDATE tasks SET parent=? WHERE id=?',(parent,row['id']))
+    db.execute("INSERT INTO migrations(name) VALUES('task-tree-v1')")
+
 def reopen(db, parent):
     while parent is not None:
         db.execute("""UPDATE tasks SET status=CASE WHEN status='approved' THEN 'pending'
@@ -247,8 +279,8 @@ def manage(db,d,t):
         reopen(db,t['parent'])
     elif op=='move':
         siblings=[r[0] for r in run("""SELECT id FROM tasks WHERE client=? AND parent IS ?
-            AND area=? AND section=? AND archived IS NULL AND id!=? ORDER BY position,id""",
-            (t['client'],t['parent'],t['area'],t['section'],item))]
+            AND archived IS NULL AND id!=? ORDER BY position,id""",
+            (t['client'],t['parent'],item))]
         before=d.get('before')
         if before is not None and before not in siblings:
             raise Problem(409,'Invalid position.')
@@ -457,6 +489,7 @@ def initialize(folder):
     folder.mkdir(exist_ok=True,mode=0o700,parents=True)
     path=folder/'handoff.sqlite3'
     with closing(sqlite3.connect(path)) as db, db:
+        db.row_factory=sqlite3.Row
         db.executescript(SCHEMA)
         db.execute('BEGIN IMMEDIATE')
         upgrade(db)
@@ -465,6 +498,7 @@ def initialize(folder):
             db.execute("INSERT INTO clients VALUES(1,?,?,NULL)",(name,username))
             db.executemany('INSERT INTO tasks(client,area,section,title) VALUES(1,?,?,?)',
                 [(a,s,t) for a,s,items in groups for t in items])
+        migrate_legacy_tree(db)
         initialize_accounts(db)
     return path
 

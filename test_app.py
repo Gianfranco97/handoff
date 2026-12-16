@@ -4,10 +4,90 @@ from pathlib import Path
 import server
 
 class Delivery(unittest.TestCase):
+    def test_deep_tree_feedback_stays_on_selected_node(self):
+        self.reviewer()
+        ids = []
+        parent = None
+        for depth in range(24):
+            parent = self.call("admin", "task", client=1,
+                               title=f"Level {depth}", parent=parent)["id"]
+            ids.append(parent)
+        self.call("R", "comment", id=ids[0], text="Root feedback")
+        self.call("R", "comment", id=ids[-1], text="Leaf feedback")
+        for task, text in [(ids[0], "Root feedback"),
+                           (ids[-1], "Leaf feedback")]:
+            notes = self.call("R", "thread", id=task)["notes"]
+            self.assertEqual([n["body"] for n in notes], [text])
+
+    def test_seed_groups_are_tree_nodes(self):
+        import os
+        from unittest.mock import patch
+        import sqlite3
+        from contextlib import closing
+        folder=Path(self.s.db.parent)/'seed-tree'
+        with patch.dict(os.environ, {'HANDOFF_SEED':json.dumps(
+                ['Studio','studio',[['Website','Home',['Layout']]]])}):
+            path=server.initialize(folder)
+        with closing(sqlite3.connect(path)) as db:
+            rows={r[0]:r[1:] for r in db.execute('SELECT id,title,parent FROM tasks')}
+            leaf=next(r for r in rows.values() if r[0]=='Layout')
+            self.assertEqual(rows[leaf[1]][0],'Home')
+            self.assertEqual(rows[rows[leaf[1]][1]],('Website',None))
+
+    def test_legacy_groups_become_tasks_once(self):
+        import sqlite3
+        from contextlib import closing
+        folder = Path(self.s.db.parent) / 'tree-legacy'
+        folder.mkdir()
+        path = folder / 'handoff.sqlite3'
+        with closing(sqlite3.connect(path)) as db, db:
+            db.executescript(server.SCHEMA)
+            db.executemany('INSERT INTO clients VALUES(?,?,?,NULL)',
+                           [(1,'One','one'),(2,'Two','two')])
+            db.executemany('INSERT INTO tasks(id,client,area,section,title,status) VALUES(?,?,?,?,?,?)', [
+                (11,1,'Componentes reutilizables','Header','Logo','approved'),
+                (12,1,'Componentes reutilizables','Footer','Links','pending'),
+                (13,1,'Componentes reutilizables','Componente de reservas','Calendar','ready'),
+                (14,1,'Home','','Hero','approved'),
+                (15,1,'Metodología','Intro','Process','pending'),
+                (16,2,'Home','','Other','pending')])
+            db.execute("INSERT INTO notes(id,task,body) VALUES(21,11,'Keep')")
+        server.initialize(folder)
+        server.initialize(folder)
+        with closing(sqlite3.connect(path)) as db:
+            rows = {r[0]:r[1:] for r in db.execute(
+                'SELECT id,client,title,parent,status FROM tasks')}
+            self.assertEqual(rows[11][3],'approved')
+            self.assertEqual(rows[14][3],'approved')
+            self.assertEqual(db.execute('SELECT task,body FROM notes WHERE id=21').fetchone(),(11,'Keep'))
+            self.assertEqual(rows[rows[11][2]][1],'Header')
+            components=rows[rows[11][2]][2]
+            self.assertEqual(rows[components][1],'Componentes reutilizables')
+            self.assertEqual(rows[components][3],'pending')
+            screens=rows[rows[14][2]][2]
+            self.assertEqual(rows[screens][1],'Pantallas')
+            self.assertEqual(rows[rows[rows[15][2]][2]][2],screens)
+            self.assertEqual(rows[16][0],2)
+            self.assertNotEqual(rows[16][2],screens)
+            self.assertEqual(len([r for r in rows.values() if r[1]=='Pantallas']),1)
+
+    def test_move_across_legacy_labels_within_parent(self):
+        self.call('admin','move',id=2,before=1)
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(self.s.db)) as db, db:
+            db.execute("UPDATE tasks SET area='Different',section='Other' WHERE id=3")
+        self.call('admin','move',id=3,before=2)
+        self.assertEqual(self.call('admin','state')['tasks'][0]['id'],3)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.s = server.create(Path(tmp.name), 0)
+        from unittest.mock import patch
+        # Keep API tests focused on task operations, not synthetic group nodes.
+        with patch.object(server,'initial',return_value=('Demo','demo',[
+                ['General','',['Layout','Copy','Navigation']]])):
+            self.s = server.create(Path(tmp.name), 0)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.addCleanup(self.s.server_close)
         self.addCleanup(self.s.shutdown)
@@ -182,7 +262,11 @@ class Delivery(unittest.TestCase):
         server.initialize(legacy)
         path=server.initialize(legacy)
         with closing(sqlite3.connect(path)) as db:
-            self.assertEqual(db.execute('SELECT id,title,status,parent FROM tasks').fetchall(),[(20,'Video','ready',None)])
+            task=db.execute('SELECT id,title,status,parent FROM tasks WHERE id=20').fetchone()
+            self.assertEqual(task[:3],(20,'Video','ready'))
+            section=db.execute('SELECT title,parent FROM tasks WHERE id=?',(task[3],)).fetchone()
+            self.assertEqual(section[0],'Hero')
+            self.assertEqual(db.execute('SELECT title FROM tasks WHERE id=?',(section[1],)).fetchone()[0],'Home')
             self.assertEqual(db.execute('SELECT id,task,body,media FROM notes').fetchall(),[(10,20,'Keep me',b'GIF8')])
 
     def test_invalid_reply_leaves_database_unchanged(self):
