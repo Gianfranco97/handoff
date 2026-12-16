@@ -164,7 +164,7 @@ dialog::backdrop{background:#17243d55}
 .description>.line,.discussion>.line{min-height:38px;margin-bottom:12px;flex-wrap:wrap}
 .description .tools{padding:0;gap:6px}
 .discussion{border:1px solid var(--line);border-radius:14px;padding:20px}
-.quick .discussion{margin-top:24px;padding:16px}
+.quick .discussion{margin-top:0;padding:16px}
 .kidTitle{margin:25px 0 12px}
 .childLink,.fileRow{gap:12px;justify-content:space-between;border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere;line-height:1.4}
 .childLink .pill{flex-shrink:0}
@@ -250,4 +250,54 @@ dialog.accessPanel{width:min(580px,95vw)}
  .accountRow{flex-wrap:wrap}
  .accountTools{width:100%;padding-left:36px}
  .accessPanel .line{flex-wrap:wrap}
+}
+
+/* Client portal and recursive task cards */
+.portal{margin-left:0;background:#f7f9fd;min-height:100vh}
+.portal header{background:#fff;height:80px;padding:0 max(5%,calc((100vw - 1200px)/2));gap:12px}
+.client-identity{display:flex;align-items:center;gap:12px;min-width:0}
+.monogram{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#295ce9,#6b51d8);color:white;font-size:17px;font-weight:700;box-shadow:0 4px 12px #3856d430}
+.client-identity strong,.client-identity small{display:block}
+.client-identity strong{font-size:17px;font-weight:700}
+.client-identity small{margin-top:3px}
+.portal .content{max-width:1100px;width:90%;margin-top:38px}
+.portal .banner{background-color:#e7efff;border:1px solid #d5e3fc}
+.portal .metric{width:28%}
+.treeGroup{background:white;border:1px solid var(--line);border-radius:14px;margin:12px 0;overflow:hidden;box-shadow:0 2px 6px #23355b08}
+.treeGroup .item{border-radius:0;margin-left:min(calc(var(--level)*24px),18%);padding-left:14px;position:relative}
+.treeGroup .item[style*="--level:"]:not([style="--level:0"]):before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid #dbe5f6}
+.treeGroup .item:hover{background:#f6f9ff}
+.approveAction{background:#087957;color:#fff;padding:11px 17px;font-weight:650;box-shadow:0 2px 7px #08795735}
+.approveAction:hover{background:#056247}
+dialog.quick{width:min(1060px,96vw);max-width:96vw;max-height:92vh}
+dialog.quick .workspace-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:start}
+.drop-before{box-shadow:inset 0 3px #3568ee!important;background:#eaf1ff!important}
+.drop-after{box-shadow:inset 0 -3px #3568ee!important;background:#eaf1ff!important}
+.dragging{opacity:.45}
+.treeGroup .item{transition:background .16s,box-shadow .16s,transform .2s}
+@media(max-width:700px){dialog.quick .workspace-grid{grid-template-columns:1fr}.portal header{padding:0 4%}.portal .content{width:94%}.portal .metric{min-width:0;width:45%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+.portalNav{display:flex;gap:4px;padding:4px;background:#e9eef8;border-radius:12px}
+.portalNav button{padding:9px 13px;color:#516179}
+.portalNav .selected{background:white;color:#214cbd;box-shadow:0 1px 5px #25396b17}
+.treeGroup .item:first-child{border-top:none}
+.treeGroup .item:first-child .taskname{font-weight:650}
+.taskname small,.childLink small{display:block;color:#637590;font-size:12px;margin:3px 0}
+.client-identity div{min-width:0}
+.client-identity strong,.client-identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.monogram{flex:none}
+@media(max-width:760px){
+ .portal .toolbar{flex-wrap:wrap}
+ .portal .search{order:3;flex:1 0 100%;width:100%}
+ .portal header{gap:4px}
+ .portal .heading{flex-wrap:wrap}
+ .portal .heading h1{font-size:23px}
+ .portal .heading button{font-size:12px;padding:10px}
+ .treeGroup .item{margin-left:min(calc(var(--level)*10px),12%);padding-left:7px}
+ .client-identity small{display:none}
+ .client-identity{gap:7px}
+ .monogram{width:32px;height:32px;border-radius:10px;font-size:14px}
+ .client-identity strong{font-size:14px}
+ dialog.quick .workspace-grid{grid-template-columns:minmax(0,1fr)}
 }

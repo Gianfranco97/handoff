@@ -146,7 +146,7 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const btn=(a,t,c='',extra='')=>`<button type="button" class="${c}" data-act="${a}" ${extra}>${t}</button>`
 const small=(a,i,t)=>btn(a,icon(i),'square',`title="${t}" aria-label="${t}"`)
 const avatar=c=>`<span class="avatar">${esc(c.name[0].toUpperCase())}</span>`
-let db, client, tasks, filter='all', page='Tasks', search='', collapsed=new Set(), active, timer
+let db, client, tasks, filter='all', page='Tasks', search='', active, timer
 function notice(msg){
  const el=modal.open?$('#error'):$('#notice')
  el.textContent=tr(/^Check the .* field[.]$/.test(msg)?'Check the highlighted field.':msg)
@@ -163,7 +163,7 @@ async function api(op,args={}){
  return v
 }
 function reset(){
- page='Tasks'; filter='all'; search=''; collapsed.clear()
+ page='Tasks'; filter='all'; search='';  folds.clear(); initializedTree=false
 }
 function login(){
  modal.close();db=client=null;reset()
@@ -181,6 +181,7 @@ async function load(id=client?.id,username){
  if(link)id=db.tasks.find(t=>t.id===+link[1])?.client||id
  client=db.clients.find(c=>username?c.username===username:c.id===id)||db.clients[0]
  tasks=db.tasks.filter(t=>t.client===client.id)
+ if(!initializedTree){tasks.filter(t=>t.parent&&children(t.id).length).forEach(t=>folds.add(t.id));initializedTree=true}
  render()
  if(link)await details(+link[1],+link[2]||1,true)
 }
@@ -189,17 +190,19 @@ function render(){
  const count=k=>tasks.filter(t=>k==='all'||t.status===k).length
  const progress=(label,n)=>`<div class="metric"><div>${label}</div><strong>${tasks.length?Math.round(100*n/tasks.length):0}%</strong>
  <span>${n} ${tr("of")} ${tasks.length} ${tasks.length===1?(lang==="es"?"tarea":"task"):tr("tasks")}</span><div class="bar"><div style="width:${100*n/(tasks.length||1)}%"></div></div></div>`
- root.innerHTML=`<div class="shade" data-act="menu"></div><aside>${logo}
+ root.innerHTML=`${owner?`<div class="shade" data-act="menu"></div><aside>${logo}
  <nav><h5>${tr("Workspace")}</h5>${['Tasks','Feedback'].map((p,i)=>btn(p,icon(i?'chat':'tasks')+tr(p)+(i&&noteCount?`<b>${noteCount}</b>`:''),page===p?'selected':'')).join('')}</nav>
  <div class="clients"><h5>${owner?tr('Clients'):tr('Client')}${owner?small('addClient','plus',tr('Add client')):''}</h5>
  ${db.clients.map(c=>btn('client',avatar(c)+`<span class="truncate">${esc(c.name)}</span>`+(client.id===c.id?'<i></i>':''),client.id===c.id?'current':'',`data-id="${c.id}"`)).join('')}
  ${owner?btn('addClient',icon('plus',17)+tr('Add client'),'subtle'):''}</div>
- <footer><span class="avatar me">${owner?'A':esc(client.name[0])}</span><div><strong>${owner?tr('Admin'):esc(client.name)}</strong><small>${owner?tr('Workspace owner'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>
- <article><header>${small('menu','menu',tr('Menu'))}${icon(owner?'users':'layers')}<span>${owner?tr('Clients'):tr('Workspace')}</span>${icon('right',14)}<strong class="truncate">${esc(client.name)}</strong>
- <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh')) }${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):''}</header>
- <div class="content"><div class="line heading"><h1>${esc(client.name)}</h1>${owner?btn('new',icon('plus')+tr('New task'),'primary'):''}</div>
+ <footer><span class="avatar me">${owner?'A':esc(client.name[0])}</span><div><strong>${owner?tr('Admin'):esc(client.name)}</strong><small>${owner?tr('Workspace owner'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>`:''}
+ <article class="${owner?'':'portal'}"><header>${owner?`${small('menu','menu',tr('Menu'))}${icon('users')}<span>${tr('Clients')}</span>${icon('right',14)}<strong class="truncate">${esc(client.name)}</strong>`:`<div class="client-identity"><span class="monogram">${esc(client.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><strong>${esc(client.name)}</strong><small>Handoff · ${say('Portal del cliente','Client portal')}</small></div></div>`}
+ <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh'))}${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):small('logout','exit',tr('Sign out'))}</header>
+ <div class="content">${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
+ `<div class="line heading"><h1>${say('Tu proyecto','Your project')}</h1>
+ ${btn('reviewQueue',icon('check')+say('Por revisar','To review')+' · '+count('ready'),'primary')}</div>`}
  <section class="banner"><h3>${tr("Delivery progress")}</h3><div class="metrics">${progress(tr('Development'),count('ready')+count('approved'))}${progress(tr('Client approval'),count('approved'))}</div></section>
- <div class="line toolbar"><h2>${tr(page)}</h2>${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
+ <div class="line toolbar">${owner?`<h2>${tr(page)}</h2>`:`<div class="portalNav">${['Tasks','Feedback'].map(p=>btn(p,tr(p)+(p==='Feedback'?' · '+noteCount:''),page===p?'selected':'')).join('')}</div>`}${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
  <div class="tabs">${Object.entries(labels()).map(([k,l])=>btn('filter',`${k==='all'?'':`<i class="${k}"></i>`}${l} <b>${count(k)}</b>`,k===filter?'chosen':'',`data-key="${k}"`)).join('')}</div>
  <div id="list"></div></div></article>`
  list()
@@ -210,7 +213,7 @@ const children=id=>id==null?[]:tasks.filter(t=>t.parent===id)
 const route=()=>typeof location==='undefined'?null:/^#\/task\/(\d+)(?:\/(\d+))?$/.exec(location.hash)
 const action=(act,id,text,cls='square',title='')=>btn(act,text,cls,`data-id="${id}" title="${esc(title)}" aria-label="${esc(title||text)}"`)
 const countOf=t=>t.count??t.notes?.length??0
-let thread, full=false, generation=0, draftFiles=[], removed=[], replyTo=null
+let initializedTree=false, dragged=null, thread, full=false, generation=0, draftFiles=[], removed=[], replyTo=null
 const folds=new Set()
 function pageLink(id,text,cls='',p=1){
  return `<a class="${cls}" href="#/task/${id}/${p}">${text}</a>`
@@ -226,9 +229,9 @@ function treeRow(t,depth=0,flat=false){
  const kids=flat?[]:children(t.id), folded=folds.has(t.id)&&!search
  const edit=say('Editar','Edit'), add=say('Añadir subtarea','Add subtask')
  const tools=db.admin?action('sub',t.id,icon('plus',17),'square',add)+action('edit',t.id,icon('edit',16),'square',edit)+action('trash',t.id,icon('bin',16),'square risk',say('Mover a la papelera','Move to trash')):''
- const title=`<span class="title">${esc(t.title)}</span>`
+ const title=`<span class="title">${flat&&t.parent?`<small>${lineage(t).map(k=>esc(k.title)).join(' / ')}</small>`:''}${esc(t.title)}</span>`
  const ratio=kids.length?`<b>${kids.filter(k=>k.status==='approved').length}/${kids.length}</b>`:''
- return `<div class="item" data-item="${t.id}" style="--level:${Math.min(depth,6)}">
+ return `<div class="item" data-item="${t.id}" style="--level:${depth}">
  ${db.admin?`<span draggable="true" class="grip" data-drag="${t.id}" title="${say('Arrastrar para ordenar','Drag to reorder')}">⠿</span>`:''}
  ${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):`<span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span>`}
  ${btn('open',title+ratio,'taskname',`data-id="${t.id}"`)}
@@ -237,56 +240,57 @@ function treeRow(t,depth=0,flat=false){
  <div class="tools">${tools}<a href="#/task/${t.id}/1" class="square" title="${say('Abrir página','Open page')}" aria-label="${say('Abrir página','Open page')}">${icon('expand',16)}</a></div>
  </div>${folded?'':kids.map(k=>treeRow(k,depth+1)).join('')}`
 }
-function groupTools(t,group){
- if(!db.admin)return ''
- return `<div class="tools">${action(group?'groupEdit':'sectionEdit',t.id,icon('edit',15),'square',say('Cambiar nombre','Rename'))}
- ${action(group?'groupAdd':'sectionAdd',t.id,icon('plus',18),'square',tr('New task'))}</div>`
-}
 function list(){
- const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.area,t.section,t.title].join(' ').toLowerCase().includes(search.toLowerCase()))
- const groups=new Map()
+ const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.title,t.description].join(' ').toLowerCase().includes(search.toLowerCase()))
  const flat=!!search||filter!=='all'
- for(const t of found){
-  if(!flat&&t.parent)continue
-  if(!groups.has(t.area))groups.set(t.area,new Map())
-  const sections=groups.get(t.area)
-  if(!sections.has(t.section))sections.set(t.section,[])
-  sections.get(t.section).push(t)
- }
- const html=page==='Tasks'?[...groups].map(([a,sections])=>{
-  const shut=collapsed.has(a)&&!search
-  const first=sections.values().next().value[0]
-  return `<section class="group"><div class="groupTitle">${btn('area',`<span class="tile">${icon(a.startsWith('Component')?'layers':'page',19)}</span><strong>${esc(a)}</strong><b>${found.filter(t=>t.area===a).length}</b><span class="spacer"></span>${icon(shut?'right':'down')}`,'area',`aria-expanded="${!shut}" data-name="${esc(a)}"`)}${groupTools(first,true)}</div>
-  ${shut?'':[...sections].map(([name,items])=>`${name?`<h4 class="sectionTitle">${esc(name)}${groupTools(items[0],false)}</h4>`:''}
-  ${items.map(t=>flat?treeRow(t,0,true):treeRow(t)).join('')}`).join('')}</section>`
- }).join(''):found.flatMap(t=>t.notes.map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(n.author)} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
+ const html=page==='Tasks'?(flat?found:tasks.filter(t=>!t.parent)).map(t=>`<section class="treeGroup">${treeRow(t,0,flat)}</section>`).join(''):
+ found.flatMap(t=>(t.notes||[]).map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(n.author)} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
  $('#list').innerHTML=html||`<div class="empty">${icon(page==='Tasks'?'tasks':'chat',30)}<h3>${page==='Feedback'?tr('No feedback here'):tasks.length?tr('No matching tasks'):tr('No tasks yet')}</h3>${tasks.length?btn('clear',tr('Show all tasks'),'outline'):db.admin?btn('new',tr('Add the first task'),'primary'):''}</div>`
 }
-document.ondragstart=e=>{
- if(e.target.dataset.drag)e.dataTransfer.setData('text/plain',e.target.dataset.drag)
+function clearDrag(){
+ document.querySelectorAll('.drop-before,.drop-after,.dragging').forEach(el=>el.classList.remove('drop-before','drop-after','dragging'))
 }
+document.ondragstart=e=>{
+ if(!e.target.dataset.drag)return
+ dragged=+e.target.dataset.drag
+ e.dataTransfer.setData('text/plain',String(dragged))
+ e.dataTransfer.effectAllowed='move'
+ e.target.closest('[data-item]').classList.add('dragging')
+}
+document.ondragend=()=>{clearDrag();dragged=null}
 document.ondragover=e=>{
- if(e.target.closest('[data-item],#dropzone'))e.preventDefault()
+ const dest=e.target.closest('[data-item]')
+ if(e.target.closest('#dropzone')){e.preventDefault();return}
+ if(!dragged)return
+ document.querySelectorAll('.drop-before,.drop-after').forEach(el=>el.classList.remove('drop-before','drop-after'))
+ if(!dest)return
+ const from=tasks.find(t=>t.id===dragged), to=tasks.find(t=>t.id===+dest.dataset.item)
+ if(!from||!to||from.id===to.id||from.parent!==to.parent)return
+ e.preventDefault()
+ const r=dest.getBoundingClientRect()
+ dest.classList.add(e.clientY<r.top+r.height/2?'drop-before':'drop-after')
 }
 document.ondrop=e=>{
  const dest=e.target.closest('[data-item]')
- if(e.target.closest('#dropzone')){
-  e.preventDefault()
-  return addFiles(e.dataTransfer.files)
- }
- if(!dest||!db.admin)return
+ if(e.target.closest('#dropzone')){e.preventDefault();return addFiles(e.dataTransfer.files)}
+ if(!dest||!db.admin||!dragged)return
  e.preventDefault()
- const id=+e.dataTransfer.getData('text/plain'), before=+dest.dataset.item
- if(!id||before===id)return
+ const id=dragged, target=+dest.dataset.item, after=dest.classList.contains('drop-after')
+ clearDrag();dragged=null
+ if(id===target)return
  run(null,async()=>{
-  const group=tasks.find(t=>t.id===before)
-  const siblings=tasks.filter(t=>t.parent===group.parent&&t.area===group.area&&t.section===group.section)
-  const i=siblings.indexOf(group)
-  const from=siblings.findIndex(t=>t.id===id)
-  if(from<0)throw Error(tr('Invalid position.'))
-  const down=from<i
-  await api('move',{id,before:down?siblings[i+1]?.id||null:before})
+  const group=tasks.find(t=>t.id===target)
+  const siblings=tasks.filter(t=>t.parent===group.parent)
+  if(!siblings.some(t=>t.id===id))throw Error(tr('Invalid position.'))
+  const rest=siblings.filter(t=>t.id!==id), i=rest.findIndex(t=>t.id===target)
+  const positions=new Map([...document.querySelectorAll('[data-item]')].map(el=>[el.dataset.item,el.getBoundingClientRect().top]))
+  await api('move',{id,before:after?rest[i+1]?.id||null:target})
   await load()
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+   document.querySelectorAll('[data-item]').forEach(el=>{
+    const delta=positions.get(el.dataset.item)-el.getBoundingClientRect().top
+    if(delta)el.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],{duration:240,easing:'ease-out'})
+   })
  })
 }
 function popup(title,body){
@@ -298,7 +302,7 @@ function popup(title,body){
 function reviewControls(t){
  if(t.status==='approved')return ''
  if(db.admin)return t.status!=='ready'?btn('ready',tr('Mark ready for review'),'primary'):''
- return btn('approve',tr('Approve task'),'primary')
+ return btn('approve',icon('check')+tr('Approve task'),'approveAction')
 }
 function approvalWarning(t){
  const blockers=children(t.id).filter(k=>k.status!=='approved')
@@ -306,7 +310,7 @@ function approvalWarning(t){
  const notReady=t.status!=='ready'?say('El responsable aún debe marcar esta tarea como lista para revisar.','The owner must mark this task ready for review.'):''
  if(!guidance&&!notReady)return ''
  return `<div class="guidance" role="alert"><strong>${say('Aún no puedes aprobar esta tarea','This task cannot be approved yet')}</strong>
- ${guidance?`<p>${guidance}</p>${blockers.map(k=>pageLink(k.id,esc(k.title)+status(k),'childLink')).join('')}`:''}
+ ${guidance?`<p>${guidance}</p>${blockers.map(k=>pageLink(k.id,`<span>${esc(k.title)}<small>${children(k.id).length?children(k.id).length+' · '+say('Subtareas','Subtasks')+' · ':''}${countOf(k)} ${tr('Feedback')}</small></span>`+status(k),'childLink')).join('')}`:''}
  ${notReady?`<p>${notReady}</p>`:''}</div>`
 }
 function mediaHTML(src,mime){
@@ -344,9 +348,9 @@ function markdown(text){
 function commentBox(t){
  if(t.status==='approved')return ''
  return `<form id="comment"><div id="replying"></div>
- <textarea name="text" aria-label="${tr('Comment')}" rows="3" placeholder="${tr('Write a comment...')}" maxlength="4000"></textarea>
+ <textarea name="text" aria-label="${tr('Comment')}" rows="3" placeholder="${db.admin?say('Escribe una respuesta…','Write a reply…'):say('Describe los cambios que necesitas…','Describe the changes you need…')}" maxlength="4000"></textarea>
  <label class="upload">${icon('attach')}<span>${tr('Attach image or video · 25 MB')}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
- <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="outline">${tr('Request changes')}</button>`:''}<button class="primary" value="comment">${tr('Comment')}</button></div></form>`
+ <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="primary">${tr('Request changes')}</button>`:''}<button class="${!db.admin&&t.status==='ready'?'outline':'primary'}" value="comment">${tr('Comment')}</button></div></form>`
 }
 function discussion(t){
  const {notes,total,pages,page:p}=thread
@@ -364,13 +368,13 @@ function discussion(t){
 function drawDetail(){
  const t=active, kids=children(t.id), parent=tasks.find(k=>k.id===t.parent)
  const adminTools=db.admin?`<div class="tools">${action('edit',t.id,icon('edit',15)+say('Editar','Edit'),'outline',say('Editar','Edit'))}${action('sub',t.id,icon('plus',16)+say('Subtarea','Subtask'),'outline',say('Añadir subtarea','Add subtask'))}</div>`:''
- const path=`<div class="crumb">${esc([t.area,t.section].filter(Boolean).join(' / '))}${parent?' / '+pageLink(parent.id,esc(parent.title)):''}</div>`
+ const path=`<div class="crumb">${lineage(t).map(p=>pageLink(p.id,esc(p.title))).join(' / ')}</div>`
  const body=`<div class="detail-body"><div class="line">${status(t)}${reviewControls(t)}</div><div id="guidance"></div>
  <div class="workspace-grid"><div class="description">
  <div class="line"><h3>${say('Descripción','Description')}</h3>${adminTools}</div>
  <div class="md">${markdown(t.description||'')||`<p class="muted">${say('Sin descripción','No description')}</p>`}</div>
  ${t.assets.map(a=>mediaHTML('/asset/'+a.id,a.mime)).join('')}
- ${kids.length?`<h3 class="kidTitle">${say('Subtareas','Subtasks')} · ${kids.filter(k=>k.status==='approved').length}/${kids.length}</h3>${kids.map(k=>pageLink(k.id,esc(k.title)+status(k),'childLink')).join('')}`:''}
+ ${kids.length?`<h3 class="kidTitle">${say('Subtareas','Subtasks')} · ${kids.filter(k=>k.status==='approved').length}/${kids.length}</h3>${kids.map(k=>pageLink(k.id,`<span>${esc(k.title)}<small>${children(k.id).length?children(k.id).length+' · '+say('Subtareas','Subtasks')+' · ':''}${countOf(k)} ${tr('Feedback')}</small></span>`+status(k),'childLink')).join('')}`:''}
  </div>${discussion(t)}</div></div>`
  if(!full){
   popup(t.title,path+pageLink(t.id,icon('expand',16)+say('Abrir página completa','Open full page'),'wideLink',thread.page)+body)
@@ -388,15 +392,13 @@ function drawDetail(){
 function ordered(){
  const result=[]
  function walk(t){result.push(t);children(t.id).forEach(walk)}
- const groups=new Map()
- for(const t of tasks.filter(k=>!k.parent)){
-  if(!groups.has(t.area))groups.set(t.area,new Map())
-  const sections=groups.get(t.area)
-  if(!sections.has(t.section))sections.set(t.section,[])
-  sections.get(t.section).push(t)
- }
- for(const sections of groups.values())for(const roots of sections.values())roots.forEach(walk)
+ tasks.filter(t=>!t.parent).forEach(walk)
  return result
+}
+function lineage(t){
+ const chain=[]
+ for(let p=tasks.find(k=>k.id===t.parent);p;p=tasks.find(k=>k.id===p.parent))chain.unshift(p)
+ return chain
 }
 async function details(id,p=1,isPage=false){
  const current=++generation
@@ -416,12 +418,11 @@ function confirmReview(){
   return
  }
  $('#guidance').innerHTML=`<div class="guidance"><strong>${tr('Approve task?')}</strong><p>${tr('Approval closes this task and its feedback.')}</p>
- <div class="actions">${btn('cancelConfirm',say('Cancelar','Cancel'),'outline')}${btn('confirm',tr('Confirm approval'),'primary')}</div></div>`
+ <div class="actions">${btn('cancelConfirm',say('Cancelar','Cancel'),'outline')}${btn('confirm',tr('Confirm approval'),'approveAction')}</div></div>`
 }
-function editTask(t=null,parent=null,defaults={}){
+function editTask(t=null,parent=null){
  draftFiles=[];removed=[]
  const item=t||{}
- const area=item.area||defaults.area||parent?.area||tasks[0]?.area||'General'
  const parentId=parent?.id||item.parent||0
  const excluded=new Set()
  function exclude(k){excluded.add(k.id);children(k.id).forEach(exclude)}
@@ -432,10 +433,7 @@ function editTask(t=null,parent=null,defaults={}){
  <label>${tr('Task name')}<input name="title" value="${esc(item.title||'')}" autocomplete="off" required maxlength="240" autofocus></label>
  <label>${say('Tarea principal','Parent task')}<select name="parent">
  <option value="0">${say('Ninguna · Tarea independiente','None · Standalone task')}</option>
- ${ordered().filter(k=>!excluded.has(k.id)).map(k=>`<option value="${k.id}" ${parentId===k.id?'selected':''}>${esc([k.area,k.section,k.title].filter(Boolean).join(' / '))}</option>`).join('')}</select></label>
- <div id="placement" ${parentId?'hidden':''}>
- <label>${tr('Group')}<input name="area" value="${esc(area)}" maxlength="120" list="areas" placeholder="General"></label><datalist id="areas">${options(tasks.map(k=>k.area))}</datalist>
- <label>${tr('Section (optional)')}<input name="section" value="${esc(item.section||defaults.section||'')}" list="sections" maxlength="120"></label><datalist id="sections">${options(tasks.filter(k=>k.area===area).map(k=>k.section))}</datalist></div>
+ ${ordered().filter(k=>!excluded.has(k.id)).map(k=>`<option value="${k.id}" ${parentId===k.id?'selected':''}>${esc([...lineage(k),k].map(p=>p.title).join(' / '))}</option>`).join('')}</select></label>
  <div class="line"><strong>${say('Descripción opcional','Optional description')}</strong>${btn('preview',say('Vista previa','Preview'),'reply')}</div>
  <div class="editorbox"><div class="format">${command('heading','H',say('Título','Heading'))}${command('bold','<strong>B</strong>',say('Negrita','Bold'))}${command('italic','<em>I</em>',say('Cursiva','Italic'))}${command('list','• ≡',say('Lista','List'))}${command('link','↗',say('Enlace','Link'))}<small>Markdown</small></div>
  <textarea name="description" rows="5" aria-label="${say('Descripción','Description')}" maxlength="30000" placeholder="${say('Explica qué debe revisar el cliente…','Explain what the client should review…')}">${esc(item.description||'')}</textarea><div class="md" id="preview" hidden></div></div>
@@ -558,9 +556,8 @@ function displayPassword(show){
  $('[data-act="showPassword"]').textContent=show?say('Ocultar','Hide'):say('Mostrar','Show')
 }
 
-const options=arr=>[...new Set(arr.filter(Boolean))].map(a=>`<option value="${esc(a)}"></option>`).join('')
 async function click(b){
- const {act,id,key,name}=b.dataset
+ const {act,id,key}=b.dataset
  const item=tasks?.find(t=>t.id===+id)
  const user=accessUsers.find(u=>u.id===+id)
  switch(act){
@@ -579,11 +576,6 @@ async function click(b){
  case 'new':return editTask()
  case 'edit':return editTask(item)
  case 'sub':return editTask(null,item)
- case 'sectionAdd':case 'groupAdd':return editTask(null,null,{area:item.area,section:act==='sectionAdd'?item.section:''})
- case 'sectionEdit':case 'groupEdit':{
-  const group=act==='groupEdit'
-  return popup(say('Cambiar nombre','Rename'),`<form id="rename" data-item="${id}" data-group="${group}"><label>${say('Nombre','Name')}<input name="name" required maxlength="120" value="${esc(group?item.area:item.section)}" autofocus></label><button class="primary">${say('Guardar','Save')}</button></form>`)
- }
  case 'trash':return popup(say('¿Mover a la papelera?','Move to trash?'),`<p><strong>${esc(item.title)}</strong></p><p>${say('Se ocultarán esta tarea y sus subtareas. Puedes restaurarlas con todos sus comentarios desde la papelera.','This task and its subtasks will be hidden. You can restore them with their comments from Trash.')}</p>${action('archive',item.id,say('Mover a la papelera','Move to trash'),'primary danger')}`)
  case 'archive':await api('trash',{id:+id});modal.close();return load()
  case 'bin':return trashView()
@@ -605,9 +597,9 @@ async function click(b){
  case 'approve':return confirmReview()
  case 'cancelConfirm':$('#guidance').innerHTML='';return
  case 'confirm':case 'ready':return refreshDetail(act==='ready'?'ready':'approve')
- case 'filter':filter=key;collapsed.clear();return render()
- case 'collapse':search='';collapsed=collapsed.size?new Set():new Set(tasks.map(t=>t.area));return render()
- case 'area':if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);search='';return render()
+ case 'reviewQueue':page='Tasks';search='';filter='ready';render();return $('.toolbar').scrollIntoView({block:'start'})
+ case 'filter':filter=key;return render()
+ case 'collapse':search='';{const parents=tasks.filter(t=>children(t.id).length).map(t=>t.id);const all=parents.every(id=>folds.has(id));folds.clear();if(!all)parents.forEach(id=>folds.add(id));return render()}
  case 'addClient':return popup(tr('Add client'),`<form id="client"><label>${tr("Client name")}<input name="name" maxlength="60" required autofocus></label><p class="muted">${tr("A private client account will be created automatically.")}</p><button class="primary">${tr("Create client")}</button></form>`)
  case 'access':return accessPanel()
  case 'addAccount':return accountForm()
@@ -642,17 +634,16 @@ async function submit(form,button){
   await load(accessClient)
   return accessPanel(user?say('Cambios guardados','Changes saved'):say('Usuario creado','User created'))
  }
- case 'rename':{
-  await api('rename',{id:+form.dataset.item,group:form.dataset.group==='true',name:args.name})
-  modal.close();reset();return load()
- }
  case 'task':{
   const id=+form.dataset.item
   const files=await Promise.all(draftFiles.map(readMedia))
   const parent=+args.parent||null
-  await api(id?'edit':'task',{...args,area:args.area.trim()||'General',client:client.id,parent,id,revision:+form.dataset.revision,files,remove:removed})
-  if(parent)folds.delete(parent)
-  modal.close();reset();await load();return notice(id?say('Cambios guardados','Changes saved'):tr('Task created'))
+  await api(id?'edit':'task',{...args,area:'General',section:'',client:client.id,parent,id,revision:+form.dataset.revision,files,remove:removed})
+  if(parent){
+   const target=tasks.find(k=>k.id===parent)
+   for(const node of [...lineage(target),target])folds.delete(node.id)
+  }
+  modal.close();filter='all';search='';page='Tasks';await load();return notice(id?say('Cambios guardados','Changes saved'):tr('Task created'))
  }
  case 'comment':{
   const file=form.querySelector('input').files[0]
@@ -680,8 +671,6 @@ document.onclick=e=>{
 document.onsubmit=e=>{e.preventDefault();run(e.submitter,()=>submit(e.target,e.submitter))}
 document.oninput=({target:t})=>{
  if(t.type==='search'){search=t.value;list()}
- if(t.name==='area')$('#sections').innerHTML=options(tasks.filter(x=>x.area===t.value).map(x=>x.section))
- if(t.name==='parent')$('#placement').hidden=!!+t.value
  if(t.type==='file'&&t.closest('#dropzone')){addFiles(t.files);t.value='';return}
  if(t.type==='file')$('.upload span').textContent=t.files[0]?.name||tr('Attach image or video · 25 MB')
 }

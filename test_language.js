@@ -10,7 +10,9 @@ function mount(saved){
  vm.runInContext(source+'\nlogin()',context)
  const login=elements['#root'].innerHTML
  vm.runInContext("db={admin:true,clients:[]}; client={name:'Tasks'};tasks=[{area:'Group',section:'',title:'New task',status:'pending',notes:[]}];render()",context)
- return {login,html:elements['#root'].innerHTML,list:elements['#list'].innerHTML,lang:document.documentElement.lang}
+ const html=elements['#root'].innerHTML, list=elements['#list'].innerHTML
+ vm.runInContext('db.admin=false;render()',context)
+ return {portal:elements['#root'].innerHTML,login,html,list,lang:document.documentElement.lang}
 }
 test('Spanish by default; preserve client and task text',()=>{
  const ui=mount()
@@ -59,4 +61,17 @@ test('Client access lists editable accounts and individual controls',()=>{
  assert.match(html,/Quitar acceso/)
  assert.match(html,/Dar acceso/)
  assert.match(html,/Editar/)
+})
+test('tree ordering follows parents rather than legacy labels',()=>{
+ const ids=workspace("tasks=[{id:1,area:'A'},{id:2,parent:1,area:'B'},{id:3,area:'C'}];ordered().map(t=>t.id).join(',')")
+ assert.equal(ids,'1,2,3')
+ const html=mount().portal
+ assert.match(html,/client-identity/)
+ assert.doesNotMatch(html,/<aside>/)
+})
+test('client can navigate to feedback and review queue without admin navigation',()=>{
+ const html=mount().portal
+ assert.match(html,/data-act="Feedback"/)
+ assert.match(html,/data-act="reviewQueue"/)
+ assert.doesNotMatch(html,/data-act="client"|Espacio de trabajo/)
 })
