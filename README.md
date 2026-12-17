@@ -8,7 +8,7 @@ Keep the terminal, browser profile and launch link private.
 Use Client access to set the initial client password. Add client generates credentials immediately.
 Copy them before closing the dialog. Changing credentials ends only that user’s sessions.
 To test, open http://127.0.0.1:8765/ in a separate private window on this computer.
-Only the owner adds tasks and marks them ready. A client requests changes with feedback or approves.
+Only the owner adds tasks and marks them ready. Use the paper plane to send a task for review, the return arrow to withdraw it, or the status menu to change it. Reopening an approved task also reopens approved ancestors. Green and blue counters show approved and ready direct children respectively. A client requests changes with feedback or approves.
 Approval closes a task. Development = ready + approved. Progress counts individual checklist items equally.
 One file per comment, up to 25 MB. Video playback depends on browser codecs.
 
@@ -48,7 +48,7 @@ The first start on an older database adds task hierarchy, ordering, revisions, d
 
 ## Organizing reviews
 Use the plus beside any task to add a subtask. Use the pencil to rename it, edit a description or select a parent by its full path. The client portal shows only the signed-in client’s tasks, review queue and feedback. Drag the handle to reorder siblings. Trash is reversible; restore ancestors first.
-Open a title for a quick view or use the expand icon for a shareable page. Task links require sign-in and the correct client account. Use Reply to quote a specific comment. Every page displays ten comments, newest first.
+Open a title for a quick view or use the expand icon for a shareable page. Task links require sign-in and the correct client account. Use Reply to quote a specific comment. The latest page opens first; each page reads from oldest to newest, with the composer below. Use Older or Newer to navigate. Authors can edit or remove their own messages. Edits are labeled; removing a message also removes its attachment, but preserves replies. Legacy client messages without a reliable account ID are read-only.
 Descriptions support headings, lists, bold, italics, quotes, inline code and HTTP(S) links. Preview before saving. Attach up to 12 images, GIFs or videos per save (25 MB combined). Files are served only to authorized participants.
 The approval button stays available to clients on open items. It lists outstanding children and links to them. Once every child is approved and the owner has marked the parent ready, the client can explicitly confirm the parent.
 

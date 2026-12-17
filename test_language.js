@@ -75,3 +75,27 @@ test('client can navigate to feedback and review queue without admin navigation'
  assert.match(html,/data-act="reviewQueue"/)
  assert.doesNotMatch(html,/data-act="client"|Espacio de trabajo/)
 })
+test('Owners can change review state without granting approval',()=>{
+ const html=workspace("db={admin:true};reviewControls({id:1,status:'ready'})")
+ assert.match(html,/data-act="setStatus"/)
+ assert.doesNotMatch(html,/data-act="approve"/)
+})
+test('Own chat notes expose edit and delete with an edited indicator',()=>{
+ const html=workspace("noteHTML({id:1,mine:true,edited:123,version:2,author:'Ana',body:'Hello',stamp:1})")
+ assert.match(html,/data-act="editNote"/)
+ assert.match(html,/data-act="deleteNote"/)
+ assert.match(html,/Editado/)
+})
+test('list and detail show separate direct approval and review counts',()=>{
+ const tree=workspace(`db={admin:true};tasks=[{id:1,title:"Header",status:"pending"},{id:2,parent:1,title:"Logo",status:"approved"},{id:3,parent:1,title:"Menu",status:"ready"},{id:4,parent:3,title:"Link",status:"ready"}];[treeRow(tasks[0]),detailBranch(tasks[0])]`)
+ for(const html of tree){
+  assert.match(html,/1\/2 aprobadas/)
+  assert.match(html,/1\/2 por revisar/)
+  assert.match(html,/Link/)
+ }
+})
+test('ready is a direct action and chat reads forward above the composer',()=>{
+ const [controls,chat]=workspace(`db={admin:true};active={id:1,status:'pending'};thread={notes:[{id:2,body:'Later'},{id:1,body:'Earlier'}],total:2,pages:1,page:1};[reviewControls(active),discussion(active)]`)
+ assert.match(controls,/data-act="markReady"/)
+ assert.ok(chat.indexOf('Earlier')<chat.indexOf('Later')&&chat.indexOf('Later')<chat.indexOf('id="comment"'))
+})

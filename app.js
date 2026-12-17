@@ -1,4 +1,7 @@
 const spanish = {
+ 'Message not found.':'No se encontró el mensaje.',
+ 'This message has changed. Refresh and try again.':'El mensaje ha cambiado. Actualiza la página e inténtalo de nuevo.',
+ 'Invalid status.':'Estado no válido.',
  "Account not found.":"No se encontró la cuenta.",
  "Account changed. Reopen client access.":"La cuenta ha cambiado. Vuelve a abrir el acceso del cliente.",
  "Set a password first.":"Asigna una contraseña primero.",
@@ -110,6 +113,12 @@ function setLocale(){
 }
 setLocale()
 document.onchange=({target})=>{
+ if(target.dataset?.act==='setStatus'){
+  const task=tasks.find(t=>t.id===+target.dataset.id), next=target.value
+  target.value=task.status
+  if(task.status==='approved'&&!confirm(say('¿Reabrir esta tarea? También volverán a pendientes sus tareas superiores aprobadas.','Reopen this task? Approved ancestors will also return to pending.')))return
+  return run(target,()=>changeStatus(task,next))
+ }
  if(target.id!=='language')return
  lang=target.value==='en'?'en':'es'
  try{localStorage.setItem('handoff.language',lang)}catch{}
@@ -122,6 +131,8 @@ document.onchange=({target})=>{
 }
 const $=s=>document.querySelector(s), root=$('#root'), modal=$('dialog')
 const paths={
+ send:'M21 3 3 10l7 3 3 8 8-18ZM10 13 21 3',
+ reply:'M10 6 4 12l6 6M4 12h10q6 0 6 7',
  edit:'M4 16 16 4l4 4L8 20l-5 1zM14 6l4 4',
  bin:'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7',
  expand:'M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7',
@@ -225,17 +236,22 @@ function resetRoute(){
  generation++
  full=false
 }
+function childMetrics(kids){
+ if(!kids.length)return ''
+ const ratio=key=>kids.filter(k=>k.status===key).length+'/'+kids.length
+ return `<span class="childMetrics"><span>${icon('check',13)}${ratio('approved')} ${say('aprobadas','approved')}</span><span>${icon('send',12)}${ratio('ready')} ${say('por revisar','for review')}</span></span>`
+}
 function treeRow(t,depth=0,flat=false){
  const kids=flat?[]:children(t.id), folded=folds.has(t.id)&&!search
  const edit=say('Editar','Edit'), add=say('Añadir subtarea','Add subtask')
  const tools=db.admin?action('sub',t.id,icon('plus',17),'square',add)+action('edit',t.id,icon('edit',16),'square',edit)+action('trash',t.id,icon('bin',16),'square risk',say('Mover a la papelera','Move to trash')):''
  const title=`<span class="title">${flat&&t.parent?`<small>${lineage(t).map(k=>esc(k.title)).join(' / ')}</small>`:''}${esc(t.title)}</span>`
- const ratio=kids.length?`<b>${kids.filter(k=>k.status==='approved').length}/${kids.length}</b>`:''
+ const ratio=childMetrics(flat?children(t.id):kids)
  return `<div class="item" data-item="${t.id}" style="--level:${depth}">
  ${db.admin?`<span draggable="true" class="grip" data-drag="${t.id}" title="${say('Arrastrar para ordenar','Drag to reorder')}">⠿</span>`:''}
  ${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):`<span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span>`}
  ${btn('open',title+ratio,'taskname',`data-id="${t.id}"`)}
- ${status(t)}
+ ${db.admin?reviewControls(t):status(t)}
  ${pageLink(t.id,icon('chat',15)+' '+countOf(t),'chat')}
  <div class="tools">${tools}<a href="#/task/${t.id}/1" class="square" title="${say('Abrir página','Open page')}" aria-label="${say('Abrir página','Open page')}">${icon('expand',16)}</a></div>
  </div>${folded?'':kids.map(k=>treeRow(k,depth+1)).join('')}`
@@ -300,8 +316,15 @@ function popup(title,body){
  modal.scrollTop=0
 }
 function reviewControls(t){
+ if(db.admin){
+  const label=say('Cambiar estado','Change status')
+  const ready=tr('Mark ready for review')
+  const choices=['pending','ready','changes'].map(k=>`<option value="${k}" ${k===t.status?'selected':''}>${labels()[k]}</option>`).join('')
+  return `<div class="reviewBar"><label class="pill ${t.status}"><i></i>${labels()[t.status]}${icon('down',13)}
+  <select data-act="setStatus" data-id="${t.id}" aria-label="${label}: ${esc(t.title)}">${t.status==='approved'?`<option value="approved" selected disabled>${tr('Approved')}</option>`:''}${choices}</select></label>
+  ${['pending','changes'].includes(t.status)?action('markReady',t.id,icon('send',16)+'<span>'+ready+'</span>','readyCTA',ready):t.status==='ready'?action('withdraw',t.id,icon('reply',16)+'<span>'+say('Retirar de revisión','Withdraw review')+'</span>','withdraw',say('Volver a pendiente','Back to pending')):''}</div>`
+ }
  if(t.status==='approved')return ''
- if(db.admin)return t.status!=='ready'?btn('ready',tr('Mark ready for review'),'primary'):''
  return btn('approve',icon('check')+tr('Approve task'),'approveAction')
 }
 function approvalWarning(t){
@@ -352,29 +375,39 @@ function commentBox(t){
  <label class="upload">${icon('attach')}<span>${tr('Attach image or video · 25 MB')}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
  <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="primary">${tr('Request changes')}</button>`:''}<button class="${!db.admin&&t.status==='ready'?'outline':'primary'}" value="comment">${tr('Comment')}</button></div></form>`
 }
+function noteHTML(n){
+ const edited=n.edited?` <small>· ${say('Editado','Edited')}</small>`:''
+ const quote=n.reply?`<blockquote>${icon('reply',14)} ${say('En respuesta a','Replying to')} <strong>${esc(n.quoted_author||say('Mensaje eliminado','Deleted message'))}</strong><br>${esc(n.quoted_author?(n.quote||say('Adjunto','Attachment')):'')}</blockquote>`:''
+ return `<div class="note ${n.mine?'mine':''}" data-note="${n.id}"><div class="line"><strong>${esc(n.author)}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
+ ${quote}${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
+ ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
+ <div class="noteActions">${active?.status!=='approved'?action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply')):''}
+ ${n.mine?action('editNote',n.id,say('Editar','Edit'),'reply')+action('deleteNote',n.id,say('Eliminar','Delete'),'reply'):''}</div></div>`
+}
 function discussion(t){
  const {notes,total,pages,page:p}=thread
- const pager=`<div class="pager">${p>1?action('turn',p-1,'‹','outline',say('Anterior','Previous')):''}
- <span>${p} / ${pages}</span>${p<pages?action('turn',p+1,'›','outline',say('Siguiente','Next')):''}</div>`
+ const pager=`<div class="pager">${p<pages?action('turn',p+1,say('‹ Anteriores','‹ Older'),'outline'):''}
+ <span>${p} / ${pages}</span>${p>1?action('turn',p-1,say('Más recientes ›','Newer ›'),'outline'):''}</div>`
  return `<section class="discussion"><div class="line"><h3>${tr('Feedback')} · ${total}</h3>${pages>1?pager:''}</div>
- ${commentBox(t)}
- ${notes.map(n=>`<div class="note"><div class="line"><strong>${esc(n.author)}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
- ${n.reply?`<blockquote>${esc(n.quoted_author)} · ${esc(n.quote||say('Adjunto','Attachment'))}</blockquote>`:''}
- ${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
- ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
- ${t.status!=='approved'?action('reply',n.id,say('Responder','Reply'),'reply'):''}</div>`).join('')||`<p class="muted">${tr('No comments yet.')}</p>`}
- ${pages>1?pager:''}</section>`
+ <div class="messages">${[...notes].reverse().map(noteHTML).join('')||`<p class="muted">${tr('No comments yet.')}</p>`}</div>
+ ${commentBox(t)}</section>`
+}
+function detailBranch(k){
+ const sub=children(k.id)
+ const link=pageLink(k.id,`<span>${esc(k.title)}${childMetrics(sub)}</span><span class="branchMeta">${countOf(k)?icon('chat',14)+' '+countOf(k):''}${db.admin?'':status(k)}</span>`,'childLink')
+ const line=`<div class="branchRow">${link}${db.admin?reviewControls(k):''}</div>`
+ return sub.length?`<details class="branch" data-branch="${k.id}"><summary>${icon('right',16)}${line}</summary><div>${sub.map(detailBranch).join('')}</div></details>`:line
 }
 function drawDetail(){
  const t=active, kids=children(t.id), parent=tasks.find(k=>k.id===t.parent)
  const adminTools=db.admin?`<div class="tools">${action('edit',t.id,icon('edit',15)+say('Editar','Edit'),'outline',say('Editar','Edit'))}${action('sub',t.id,icon('plus',16)+say('Subtarea','Subtask'),'outline',say('Añadir subtarea','Add subtask'))}</div>`:''
  const path=`<div class="crumb">${lineage(t).map(p=>pageLink(p.id,esc(p.title))).join(' / ')}</div>`
- const body=`<div class="detail-body"><div class="line">${status(t)}${reviewControls(t)}</div><div id="guidance"></div>
+ const body=`<div class="detail-body"><div class="line">${db.admin?'':status(t)}${reviewControls(t)}</div><div id="guidance"></div>
  <div class="workspace-grid"><div class="description">
  <div class="line"><h3>${say('Descripción','Description')}</h3>${adminTools}</div>
  <div class="md">${markdown(t.description||'')||`<p class="muted">${say('Sin descripción','No description')}</p>`}</div>
  ${t.assets.map(a=>mediaHTML('/asset/'+a.id,a.mime)).join('')}
- ${kids.length?`<h3 class="kidTitle">${say('Subtareas','Subtasks')} · ${kids.filter(k=>k.status==='approved').length}/${kids.length}</h3>${kids.map(k=>pageLink(k.id,`<span>${esc(k.title)}<small>${children(k.id).length?children(k.id).length+' · '+say('Subtareas','Subtasks')+' · ':''}${countOf(k)} ${tr('Feedback')}</small></span>`+status(k),'childLink')).join('')}`:''}
+ ${kids.length?`<h3 class="kidTitle">${say('Subtareas','Subtasks')} · ${childMetrics(kids)}</h3><div class="detailTree">${kids.map(detailBranch).join('')}</div>`:''}
  </div>${discussion(t)}</div></div>`
  if(!full){
   popup(t.title,path+pageLink(t.id,icon('expand',16)+say('Abrir página completa','Open full page'),'wideLink',thread.page)+body)
@@ -482,6 +515,51 @@ function setReply(id){
  replyTo=thread.notes.find(n=>n.id===id)||null
  $('#replying').innerHTML=replyTo?`<blockquote>${small('noReply','close',tr('Close'))}${esc(replyTo.author)} · ${esc(replyTo.body.slice(0,120)||say('Adjunto','Attachment'))}</blockquote>`:''
  $('#comment textarea').focus()
+}
+async function changeStatus(t,value){
+ const current=active, serial=generation
+ await api('status',{id:t.id,revision:t.revision,status:value})
+ if(serial!==generation)return
+ const detail=modal.open&&modal.classList.contains('quick')||full
+ const form=detail&&$('#comment'), reply=replyTo?.id
+ const opened=[...document.querySelectorAll('.branch[open]')].map(el=>el.dataset.branch)
+ const y=window.scrollY, scroll=modal.scrollTop
+ await load()
+ if(detail&&!full)await details(current.id,thread.page)
+ if(detail){
+  if(form&&$('#comment')){
+   $('#comment').replaceWith(form)
+   replyTo=thread.notes.find(n=>n.id===reply)||null
+  }
+  for(const id of opened)document.querySelector(`[data-branch="${id}"]`)?.setAttribute('open','')
+  modal.scrollTop=scroll
+ }
+ window.scrollTo(0,y)
+ notice(labels()[value])
+}
+async function refreshChat(sent=false){
+ const id=active.id, serial=generation, form=$('#comment'), reply=replyTo?.id
+ const pageNo=sent?1:thread.page
+ const [data,state]=await Promise.all([api('thread',{id,page:pageNo}),api('state',{compact:page!=='Feedback'})])
+ if(serial!==generation||active.id!==id)return
+ db=state
+ tasks=db.tasks.filter(t=>t.client===client.id)
+ active=tasks.find(t=>t.id===id)
+ if(!active)return load()
+ thread=data
+ if(full&&route())history.replaceState(null,'','#/task/'+id+'/'+thread.page)
+ if(!full)render()
+ const el=$('.discussion')
+ if(!el)return
+ const holder=document.createElement('div')
+ holder.innerHTML=discussion(active)
+ if(!sent&&form&&holder.querySelector('#comment'))holder.querySelector('#comment').replaceWith(form)
+ el.replaceWith(holder.firstElementChild)
+ if(!sent&&reply&&$('#comment'))setReply(reply)
+ if(sent){
+  replyTo=null
+  $('.messages').lastElementChild?.scrollIntoView({block:'nearest'})
+ }
 }
 async function refreshDetail(op){
  const previous=active.id
@@ -594,6 +672,27 @@ async function click(b){
   b.textContent=preview.hidden?say('Vista previa','Preview'):say('Escribir','Write')
   return
  }
+ case 'markReady':return changeStatus(item,'ready')
+ case 'withdraw':return changeStatus(item,'pending')
+ case 'editNote':{
+  const n=thread.notes.find(x=>x.id===+id)
+  const el=document.querySelector(`[data-note="${id}"]`)
+  if(el.querySelector('.actions')||$('#editNoteForm'))return
+  el.insertAdjacentHTML('beforeend',`<form id="editNoteForm" data-id="${id}"><textarea name="text" maxlength="4000" ${n.mime?'':'required'}>${esc(n.body)}</textarea><div class="actions">${btn('cancelNote',say('Cancelar','Cancel'),'outline')}<button class="primary">${say('Guardar','Save')}</button></div></form>`)
+  $('#editNoteForm textarea').focus();return
+ }
+ case 'cancelNote':return refreshChat()
+ case 'deleteNote':{
+  const el=document.querySelector(`[data-note="${id}"]`)
+  if(el.querySelector('.actions')||$('#editNoteForm'))return
+  el.insertAdjacentHTML('beforeend',`<div class="actions">${say('¿Eliminar mensaje?','Delete message?')}${action('cancelNote',id,say('Cancelar','Cancel'),'outline')}${action('confirmDelete',id,say('Eliminar','Delete'),'primary danger')}</div>`)
+  return
+ }
+ case 'confirmDelete':{
+  const n=thread.notes.find(x=>x.id===+id)
+  await api('deleteNote',{id:active.id,note:n.id,version:n.version})
+  return refreshChat()
+ }
  case 'approve':return confirmReview()
  case 'cancelConfirm':$('#guidance').innerHTML='';return
  case 'confirm':case 'ready':return refreshDetail(act==='ready'?'ready':'approve')
@@ -645,6 +744,11 @@ async function submit(form,button){
   }
   modal.close();filter='all';search='';page='Tasks';await load();return notice(id?say('Cambios guardados','Changes saved'):tr('Task created'))
  }
+ case 'editNoteForm':{
+  const n=thread.notes.find(x=>x.id===+form.dataset.id)
+  await api('editNote',{id:active.id,note:n.id,text:args.text,version:n.version})
+  return refreshChat()
+ }
  case 'comment':{
   const file=form.querySelector('input').files[0]
   if(file){
@@ -653,9 +757,13 @@ async function submit(form,button){
   }
   const taskId=active.id
   await api(button?.value||'comment',{...args,id:taskId,reply:replyTo?.id})
-  if(full)history.replaceState(null,'','#/task/'+taskId+'/1')
-  await load()
-  if(!full)return details(taskId)
+  if(button?.value==='changes'){
+   if(full)history.replaceState(null,'','#/task/'+taskId+'/1')
+   await load()
+   if(!full)await details(taskId)
+   return
+  }
+  return refreshChat(true)
  }
 
  }
@@ -666,7 +774,7 @@ async function run(b,fn){
 }
 document.onclick=e=>{
  const b=e.target.closest('[data-act]')
- if(b)run(b,()=>click(b))
+ if(b&&b.tagName!=='SELECT')run(b,()=>click(b))
 }
 document.onsubmit=e=>{e.preventDefault();run(e.submitter,()=>submit(e.target,e.submitter))}
 document.oninput=({target:t})=>{
