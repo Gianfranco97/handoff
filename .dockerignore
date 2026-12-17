@@ -1,5 +1,6 @@
 *
 !Dockerfile
+!requirements.txt
 !hosted.py
 !server.py
 !seed.py
