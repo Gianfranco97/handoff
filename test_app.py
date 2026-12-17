@@ -295,6 +295,15 @@ class Delivery(unittest.TestCase):
         self.call("admin","edit",title="Media",id=1,remove=[item["id"]])
         self.call("R",url,404)
 
+    def test_author_display_flags(self):
+        self.reviewer()
+        self.call("admin","comment",id=1,text="Hello")
+        self.call("R","comment",id=1,text="Reply",reply=1)
+        reply,original=self.call("R","thread",id=1)["notes"]
+        self.assertEqual((reply["is_owner"],reply["quoted_owner"],original["is_owner"]),(0,1,1))
+        notes=self.call("R","state")["tasks"][0]["notes"]
+        self.assertEqual([n["is_owner"] for n in notes],[1,0])
+
     def test_page_and_reply(self):
         self.reviewer()
         for i in range(12):

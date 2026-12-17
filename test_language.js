@@ -99,3 +99,9 @@ test('ready is a direct action and chat reads forward above the composer',()=>{
  assert.match(controls,/data-act="markReady"/)
  assert.ok(chat.indexOf('Earlier')<chat.indexOf('Later')&&chat.indexOf('Later')<chat.indexOf('id="comment"'))
 })
+test('owner identity appears on messages and quotes without renaming clients',()=>{
+ const html=workspace(`noteHTML({author:"Owner",is_owner:1,body:"Hello",stamp:1,reply:1,quote:"Hi",quoted_owner:1,quoted_author:"Owner"})`)
+ assert.equal(html.match(/Gianfranco/g)?.length,2)
+ assert.match(workspace('noteHTML({author:"Owner",is_owner:0,body:"Hi",stamp:1})'),/>Owner</)
+ assert.match(mount().html,/>Gianfranco</)
+})

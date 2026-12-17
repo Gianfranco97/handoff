@@ -321,8 +321,10 @@ input,textarea,select,.search{background-color:#fff;color:#223048}
 .reviewBar select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .reviewBar label:hover,.reviewBar label:focus-within{box-shadow:0 0 0 2px #a4bef7}
 .readyCTA,.withdraw{gap:8px;min-height:34px;padding:8px 12px;font-size:13px;font-weight:650}
-.readyCTA{background:linear-gradient(115deg,#5331b9,#7741d6);color:white;box-shadow:0 2px 5px #5228af33}
-.readyCTA:hover{background:#5126b5}
+.readyCTA{background:var(--blue);color:white;box-shadow:0 2px 3px #285dea22}
+.readyCTA:hover{background:#184cd5}
+.item .readyCTA,.branchRow .readyCTA{background:#e9f1ff;color:#225bc7;box-shadow:inset 0 0 0 1px #d5e4ff}
+.item .readyCTA:hover,.branchRow .readyCTA:hover,.readyCTA:focus-visible{background:var(--blue);color:white}
 .withdraw{color:#40547a;background:#edf2fc}
 .withdraw:hover{background:#dce7ff}
 .item .reviewBar button span,.branchRow .reviewBar button span{display:none}

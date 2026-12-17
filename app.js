@@ -156,6 +156,8 @@ const labels=()=>({all:tr('All tasks'),pending:tr('Pending'),ready:tr('Ready for
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(a,t,c='',extra='')=>`<button type="button" class="${c}" data-act="${a}" ${extra}>${t}</button>`
 const small=(a,i,t)=>btn(a,icon(i),'square',`title="${t}" aria-label="${t}"`)
+const ownerName='Gianfranco'
+const authorName=n=>n.is_owner?ownerName:n.author
 const avatar=c=>`<span class="avatar">${esc(c.name[0].toUpperCase())}</span>`
 let db, client, tasks, filter='all', page='Tasks', search='', active, timer
 function notice(msg){
@@ -206,7 +208,7 @@ function render(){
  <div class="clients"><h5>${owner?tr('Clients'):tr('Client')}${owner?small('addClient','plus',tr('Add client')):''}</h5>
  ${db.clients.map(c=>btn('client',avatar(c)+`<span class="truncate">${esc(c.name)}</span>`+(client.id===c.id?'<i></i>':''),client.id===c.id?'current':'',`data-id="${c.id}"`)).join('')}
  ${owner?btn('addClient',icon('plus',17)+tr('Add client'),'subtle'):''}</div>
- <footer><span class="avatar me">${owner?'A':esc(client.name[0])}</span><div><strong>${owner?tr('Admin'):esc(client.name)}</strong><small>${owner?tr('Workspace owner'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>`:''}
+ <footer><span class="avatar me">${owner?ownerName[0]:esc(client.name[0])}</span><div><strong>${owner?ownerName:esc(client.name)}</strong><small>${owner?tr('Admin'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>`:''}
  <article class="${owner?'':'portal'}"><header>${owner?`${small('menu','menu',tr('Menu'))}${icon('users')}<span>${tr('Clients')}</span>${icon('right',14)}<strong class="truncate">${esc(client.name)}</strong>`:`<div class="client-identity"><span class="monogram">${esc(client.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><strong>${esc(client.name)}</strong><small>Handoff · ${say('Portal del cliente','Client portal')}</small></div></div>`}
  <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh'))}${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):small('logout','exit',tr('Sign out'))}</header>
  <div class="content">${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
@@ -260,7 +262,7 @@ function list(){
  const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.title,t.description].join(' ').toLowerCase().includes(search.toLowerCase()))
  const flat=!!search||filter!=='all'
  const html=page==='Tasks'?(flat?found:tasks.filter(t=>!t.parent)).map(t=>`<section class="treeGroup">${treeRow(t,0,flat)}</section>`).join(''):
- found.flatMap(t=>(t.notes||[]).map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(n.author)} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
+ found.flatMap(t=>(t.notes||[]).map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(authorName(n))} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
  $('#list').innerHTML=html||`<div class="empty">${icon(page==='Tasks'?'tasks':'chat',30)}<h3>${page==='Feedback'?tr('No feedback here'):tasks.length?tr('No matching tasks'):tr('No tasks yet')}</h3>${tasks.length?btn('clear',tr('Show all tasks'),'outline'):db.admin?btn('new',tr('Add the first task'),'primary'):''}</div>`
 }
 function clearDrag(){
@@ -377,8 +379,8 @@ function commentBox(t){
 }
 function noteHTML(n){
  const edited=n.edited?` <small>· ${say('Editado','Edited')}</small>`:''
- const quote=n.reply?`<blockquote>${icon('reply',14)} ${say('En respuesta a','Replying to')} <strong>${esc(n.quoted_author||say('Mensaje eliminado','Deleted message'))}</strong><br>${esc(n.quoted_author?(n.quote||say('Adjunto','Attachment')):'')}</blockquote>`:''
- return `<div class="note ${n.mine?'mine':''}" data-note="${n.id}"><div class="line"><strong>${esc(n.author)}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
+ const quote=n.reply?`<blockquote>${icon('reply',14)} ${say('En respuesta a','Replying to')} <strong>${esc(n.quoted_owner?ownerName:n.quoted_author||say('Mensaje eliminado','Deleted message'))}</strong><br>${esc(n.quoted_author?(n.quote||say('Adjunto','Attachment')):'')}</blockquote>`:''
+ return `<div class="note ${n.mine?'mine':''}" data-note="${n.id}"><div class="line"><strong>${esc(authorName(n))}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
  ${quote}${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
  ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
  <div class="noteActions">${active?.status!=='approved'?action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply')):''}
@@ -513,7 +515,7 @@ function trashView(){
 }
 function setReply(id){
  replyTo=thread.notes.find(n=>n.id===id)||null
- $('#replying').innerHTML=replyTo?`<blockquote>${small('noReply','close',tr('Close'))}${esc(replyTo.author)} · ${esc(replyTo.body.slice(0,120)||say('Adjunto','Attachment'))}</blockquote>`:''
+ $('#replying').innerHTML=replyTo?`<blockquote>${small('noReply','close',tr('Close'))}${esc(authorName(replyTo))} · ${esc(replyTo.body.slice(0,120)||say('Adjunto','Attachment'))}</blockquote>`:''
  $('#comment textarea').focus()
 }
 async function changeStatus(t,value){

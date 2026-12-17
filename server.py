@@ -165,7 +165,7 @@ def state(db, uid, compact=False):
              WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY a.id''',(uid,uid)):
         tasks[a['task']]['assets'].append(dict(a))
     if not compact:
-        for n in db.execute("""SELECT n.id,task,author,body,stamp,kind,mime,reply,edited,version FROM notes n
+        for n in db.execute("""SELECT n.id,task,author,n.owner_id=0 AS is_owner,body,stamp,kind,mime,reply,edited,version FROM notes n
                 JOIN tasks t ON n.task=t.id WHERE archived IS NULL AND n.deleted=0 AND (?=0 OR client=?) ORDER BY n.id""",(uid,uid)):
             tasks[n['task']]['notes'].append(dict(n))
     trash=[] if uid else [dict(t) for t in db.execute(
@@ -179,7 +179,7 @@ def comments(db, task, page, actor):
     pages=max(1,(total+9)//10)
     page=min(page,pages)
     rows=db.execute("""SELECT n.id,n.author,n.body,n.stamp,n.kind,n.mime,n.reply,
-        n.owner_id=? AS mine,n.edited,n.version,
+        n.owner_id=? AS mine,n.owner_id=0 AS is_owner,p.owner_id=0 AS quoted_owner,n.edited,n.version,
         substr(p.body,1,160) AS quote,p.author AS quoted_author
         FROM notes n LEFT JOIN notes p ON n.reply=p.id AND p.task=n.task AND p.deleted=0
         WHERE n.task=? AND n.deleted=0 ORDER BY n.id DESC LIMIT 10 OFFSET ?""",(actor,task,(page-1)*10))
