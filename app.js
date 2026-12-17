@@ -1,4 +1,5 @@
 const spanish = {
+ 'Review selection changed. Refresh and try again.':'La selección de subtareas ha cambiado. Actualiza la página e inténtalo de nuevo.',
  'Message not found.':'No se encontró el mensaje.',
  'This message has changed. Refresh and try again.':'El mensaje ha cambiado. Actualiza la página e inténtalo de nuevo.',
  'Invalid status.':'Estado no válido.',
@@ -116,7 +117,7 @@ document.onchange=({target})=>{
  if(target.dataset?.act==='setStatus'){
   const task=tasks.find(t=>t.id===+target.dataset.id), next=target.value
   target.value=task.status
-  if(task.status==='approved'&&!confirm(say('¿Reabrir esta tarea? También volverán a pendientes sus tareas superiores aprobadas.','Reopen this task? Approved ancestors will also return to pending.')))return
+  if(task.status==='approved'&&next!=='ready'&&!confirm(say('¿Reabrir esta tarea? También volverán a pendientes sus tareas superiores aprobadas.','Reopen this task? Approved ancestors will also return to pending.')))return
   return run(target,()=>changeStatus(task,next))
  }
  if(target.id!=='language')return
@@ -518,9 +519,40 @@ function setReply(id){
  $('#replying').innerHTML=replyTo?`<blockquote>${small('noReply','close',tr('Close'))}${esc(authorName(replyTo))} · ${esc(replyTo.body.slice(0,120)||say('Adjunto','Attachment'))}</blockquote>`:''
  $('#comment textarea').focus()
 }
+function reviewTargets(id){
+ const result=[], queue=[id]
+ while(queue.length){
+  for(const child of children(queue.pop())){
+   queue.push(child.id)
+   if(!['approved','ready'].includes(child.status))result.push(child)
+  }
+ }
+ return result.sort((a,b)=>a.id-b.id)
+}
+function confirmReviewBatch(task,count){
+ const dialog=document.createElement('dialog')
+ dialog.className='batchReview'
+ dialog.setAttribute('aria-labelledby','batchTitle')
+ dialog.setAttribute('aria-describedby','batchSummary')
+ const amount=count===1?say('1 subtarea','1 subtask'):count+say(' subtareas',' subtasks')
+ dialog.innerHTML=`<h2 id="batchTitle">${say('¿Enviar a revisión?','Send for review?')}</h2>
+ <p id="batchSummary">${say('Se marcarán como listas para revisar','This will mark')} <strong>${esc(task.title)}</strong> ${say('y','and')} <strong>${amount}</strong>${say('.',' as ready for review.')}</p>
+ <p class="muted">${say('Las que ya están listas o aprobadas no cambiarán.','Ready and approved tasks will stay unchanged.')}</p>
+ <div class="actions"><button type="button" class="outline" autofocus>${say('Cancelar','Cancel')}</button>
+ <button type="button" class="readyCTA">${icon('send',16)}${say('Enviar a revisión','Send for review')}</button></div>`
+ document.body.append(dialog)
+ return new Promise(resolve=>{
+  dialog.querySelector('.outline').onclick=()=>dialog.close()
+  dialog.querySelector('.readyCTA').onclick=()=>dialog.close('send')
+  dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='send')}
+  dialog.showModal()
+ })
+}
 async function changeStatus(t,value){
  const current=active, serial=generation
- await api('status',{id:t.id,revision:t.revision,status:value})
+ const targets=value==='ready'?reviewTargets(t.id):[]
+ if(targets.length&&(!await confirmReviewBatch(t,targets.length)||serial!==generation))return
+ await api('status',{id:t.id,revision:t.revision,status:value,confirm:targets.map(k=>[k.id,k.revision])})
  if(serial!==generation)return
  const detail=modal.open&&modal.classList.contains('quick')||full
  const form=detail&&$('#comment'), reply=replyTo?.id
@@ -697,7 +729,7 @@ async function click(b){
  }
  case 'approve':return confirmReview()
  case 'cancelConfirm':$('#guidance').innerHTML='';return
- case 'confirm':case 'ready':return refreshDetail(act==='ready'?'ready':'approve')
+ case 'confirm':return refreshDetail('approve')
  case 'reviewQueue':page='Tasks';search='';filter='ready';render();return $('.toolbar').scrollIntoView({block:'start'})
  case 'filter':filter=key;return render()
  case 'collapse':search='';{const parents=tasks.filter(t=>children(t.id).length).map(t=>t.id);const all=parents.every(id=>folds.has(id));folds.clear();if(!all)parents.forEach(id=>folds.add(id));return render()}

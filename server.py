@@ -214,6 +214,19 @@ def subtree(db, root):
         SELECT ? UNION SELECT t.id FROM tasks t JOIN tree ON t.parent=tree.id
         ) SELECT id FROM tree""",(root,))]
 
+def ready_descendants(db,task,confirmed):
+    # Compare and apply under the same BEGIN IMMEDIATE as the parent update.
+    targets=db.execute("""WITH RECURSIVE tree(id) AS (
+        SELECT ? UNION SELECT t.id FROM tasks t JOIN tree ON t.parent=tree.id
+        WHERE t.archived IS NULL AND t.client=?
+    ) SELECT t.id,t.revision FROM tasks t JOIN tree ON tree.id=t.id
+      WHERE t.id!=? AND t.status NOT IN ('ready','approved') ORDER BY t.id""",
+      (task['id'],task['client'],task['id'])).fetchall()
+    if confirmed!=[list(row) for row in targets]:
+        raise Problem(409,'Review selection changed. Refresh and try again.')
+    db.executemany("UPDATE tasks SET status='ready',revision=revision+1 WHERE id=?",
+                   [(row[0],) for row in targets])
+
 def migrate_legacy_tree(db):
     db.execute('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)')
     if db.execute("SELECT 1 FROM migrations WHERE name='task-tree-v1'").fetchone():
@@ -501,6 +514,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(409,'This task has changed. Refresh and try again.')
             if status==task['status']:
                 raise Problem(409,'This task has changed. Refresh and try again.')
+            if status=='ready':
+                ready_descendants(db,task,d.get('confirm',[]))
             run('UPDATE tasks SET status=?,revision=revision+1 WHERE id=?',(status,task['id']))
             if task['status']=='approved':
                 reopen(db,task['parent'])
@@ -518,6 +533,8 @@ class Handler(BaseHTTPRequestHandler):
         if (status=='approved' or (op=='ready' and status=='ready') or
                 (op in ['changes','approve'] and status!='ready')):
             raise Problem(409,'This task has changed. Refresh and try again.')
+        if op=='ready':
+            ready_descendants(db,task,d.get('confirm',[]))
         if op in ['comment','changes']:
             body=field(d,'text',False,4000)
             mime,blob=media(d.get('file'))

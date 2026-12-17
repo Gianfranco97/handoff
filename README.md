@@ -8,7 +8,7 @@ Keep the terminal, browser profile and launch link private.
 Use Client access to set the initial client password. Add client generates credentials immediately.
 Copy them before closing the dialog. Changing credentials ends only that user’s sessions.
 To test, open http://127.0.0.1:8765/ in a separate private window on this computer.
-Only the owner adds tasks and marks them ready. Use the paper plane to send a task for review, the return arrow to withdraw it, or the status menu to change it. Reopening an approved task also reopens approved ancestors. Green and blue counters show approved and ready direct children respectively. A client requests changes with feedback or approves.
+Only the owner adds tasks and marks them ready. Use the paper plane to send a task for review, the return arrow to withdraw it, or the status menu to change it. Sending a parent for review includes all active descendants that still need review, at every depth. If any will change, confirm their count first. Already ready or approved descendants are untouched. Reopening an approved task also reopens approved ancestors. Green and blue counters show approved and ready direct children respectively. A client requests changes with feedback or approves.
 Approval closes a task. Development = ready + approved. Progress counts individual checklist items equally.
 One file per comment, up to 25 MB. Video playback depends on browser codecs.
 

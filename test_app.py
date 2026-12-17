@@ -247,13 +247,55 @@ class Delivery(unittest.TestCase):
     def reviewer(self):
         self.call("R","login",**self.call("admin","reset",client=1))
 
+    def test_ready_confirmation_matches_only_active_unreviewed_descendants(self):
+        self.reviewer()
+        def add(parent):
+            return self.call('admin','task',client=1,parent=parent,title='Task')['id']
+        def snapshot():
+            return {t['id']:t for t in self.call('admin','state')['tasks']}
+        branch=add(1)
+        leaf=add(branch)
+        ready=add(1)
+        approved=add(1)
+        hidden=add(1)
+        self.call('admin','trash',id=hidden)
+        for i in [ready,approved,leaf]:
+            self.call('admin','ready',id=i)
+        self.call('R','approve',id=approved)
+        self.call('R','changes',id=leaf,text='Please revise')
+        before=snapshot()
+        args=dict(id=1,status='ready',revision=before[1]['revision'])
+        confirm=[[i,before[i]['revision']] for i in [branch,leaf]]
+        self.call('admin','ready',409,id=1)
+        self.call('admin','status',409,**args)
+        self.call('admin','status',409,**args,confirm=confirm[:1])
+        self.call('R','status',403,**args,confirm=confirm)
+        self.assertEqual(snapshot(),before)
+        self.call('admin','status',**args,confirm=confirm)
+        after=snapshot()
+        for i in [1,branch,leaf]:
+            self.assertEqual(after[i]['status'],'ready')
+        for i in [approved,ready,2]:
+            self.assertEqual(after[i],before[i])
+        self.assertEqual(after[leaf]['notes'],before[leaf]['notes'])
+        self.call('admin','restore',id=hidden)
+        self.assertEqual(snapshot()[hidden]['status'],'pending')
+
+    def test_review_aborts_if_confirmed_set_changed(self):
+        child=self.call('admin','task',client=1,parent=1,title='Child')['id']
+        before=self.call('admin','state')['tasks']
+        rev={t['id']:t['revision'] for t in before}
+        self.call('admin','ready',id=child)
+        self.call('admin','status',409,id=1,status='ready',revision=rev[1],confirm=[[child,rev[child]]])
+        self.assertEqual(self.call('admin','state')['tasks'][0]['status'],'pending')
+
     def test_explicit_parent_approval(self):
         self.reviewer()
         child=self.call("admin","task",client=1,parent=1,title="Child")["id"]
+        self.call("admin","ready",id=child)
         self.call("admin","ready",id=1)
         self.call("R","approve",409,id=1)
         self.call("R","comment",id=1,text="General")
-        self.call("admin","ready",id=child)
         self.call("R","approve",id=child)
         parent=self.call("R","state")["tasks"][0]
         self.assertEqual(parent["status"],"ready")

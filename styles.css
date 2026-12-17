@@ -1,375 +1,839 @@
-*{box-sizing:border-box}
-:root{font:14px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#182132;--line:#e6e9ef;--muted:#6b7689;--blue:#285dea;--side:240px}
-body,h1,h2,h3,h4,h5,p{margin:0}
-button,input,textarea{font:inherit;color:inherit}
-button,.line,header,footer,.brand,.search,.metrics,.actions,.tabs,.upload,.chat,.pill{display:flex;align-items:center;gap:10px}
-button{border:none;background:none;cursor:pointer;padding:9px 12px;border-radius:8px;font-weight:500;justify-content:center;transition:background .15s}
-button:hover,.row:hover,.area:hover{background:#f3f6fb}
-button:disabled{opacity:.6;cursor:progress}
-svg,.avatar{flex-shrink:0}
-aside{background:#f8f9fc;position:fixed;inset:0 auto 0 0;width:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:0 16px;z-index:3}
-.brand{font-size:23px;font-weight:720;letter-spacing:-1px;gap:9px;padding:27px 11px 38px}
-nav, .clients{display:grid;gap:5px}
-nav{border-bottom:1px solid var(--line);padding-bottom:22px}
-aside button{justify-content:flex-start;gap:12px;min-height:42px;color:#525d71}
-h5{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.15px;text-transform:uppercase;color:#7c8799;padding:0 12px;margin-bottom:8px;height:24px}
-.selected,.selected:hover{color:#2358d9;background:#e8efff;font-weight:600}
-.clients{margin-top:22px;align-content:start;overflow:auto;flex:1}
-.clients h5{padding-right:4px}
-.current,.current:hover{background:white;border:1px solid #e3e7ed;color:#172135;font-weight:600;box-shadow:0 1px 3px #16275608}
-.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.current i,nav b{margin-left:auto;background:var(--blue)}
-nav b{color:white}
-.avatar,.tile,.mark{display:inline-grid;place-items:center}
-.avatar{background:#daefe9;color:#17675d;width:26px;height:26px;border-radius:7px;font-size:13px;font-weight:650}
-.subtle{font-size:13px;color:var(--muted);padding-left:16px}
-footer{padding:21px 5px;border-top:1px solid var(--line);font-size:13px}
-footer div{flex:1;overflow:hidden;text-overflow:ellipsis}
-.me{width:36px;height:36px;background:#dfe7ff;color:#3254aa;border-radius:50%}
-small{font-size:12px;color:var(--muted)}
-footer small{display:block;margin-top:3px}
-article{margin-left:var(--side)}
-header{height:68px;border-bottom:1px solid var(--line);padding:0 4%;font-size:13px;color:var(--muted)}
-header strong{color:#344055;font-weight:550}
-.spacer{flex:1}
-.outline,.toolbar .square,.search{border:1px solid #dfe4ec;box-shadow:0 1px 2px #202d4206;font-size:13px;gap:8px}
-.outline{color:#39455a;white-space:nowrap}
-.square{padding:7px;color:var(--muted)}
-[data-act=menu]{display:none}
-.content{width:92%;max-width:1160px;margin:32px auto 80px}
-.heading,.line{justify-content:space-between}
-h1,h2,h3,h4,strong,.title{overflow-wrap:anywhere}
-h1{font-size:32px;letter-spacing:-1.3px;font-weight:680}
-h2{font-size:22px;letter-spacing:-.7px}
-h3{font-size:16px;letter-spacing:-.3px}
-.primary{background:var(--blue);color:white;box-shadow:0 2px 3px #285dea22;padding:11px 17px;font-weight:550;white-space:nowrap;gap:7px}
-.primary:hover{background:#184cd5}
-.banner{background:#edf4ff url(/hills.svg) right bottom / 66% 100% no-repeat;margin:23px 0 34px;border-radius:16px;padding:26px 30px 28px;color:#152e56;box-shadow:inset 0 0 0 1px #275fd00b}
-.metrics{margin-top:23px;gap:4%;font-size:13px;font-weight:500}
-.metric{width:22%;min-width:158px}
-.metric strong{display:inline-block;font-size:32px;letter-spacing:-1.35px;margin:5px 9px 11px 0}
-.metric span{font-size:12px;color:#546782;white-space:nowrap}
-.bar,.bar div{height:7px;border-radius:8px;background:#d3e2f8}
-.bar div{background:#336bf3}
-.metric+.metric .bar div{background:#149f76}
-.toolbar{justify-content:start}
-.search{margin-left:auto;padding:0 11px;height:36px;color:#818da0;width:220px}
-.search input{width:100%;border:0;outline:none;color:#223048;padding:0}
-.search:focus-within{border-color:var(--blue)}
-.toolbar .square{height:36px;width:36px}
-.tabs{gap:26px;margin:11px 0 20px;overflow:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
-.tabs button{border-radius:0;white-space:nowrap;font-size:13px;color:#657185;border-bottom:2px solid transparent;padding:14px 0;gap:8px}
-.tabs .chosen{color:var(--blue);border-color:var(--blue);font-weight:600}
-b{font-size:11px;padding:3px 7px;background:#eff1f5;color:#687488;border-radius:6px;font-weight:600}
-.chosen b{color:var(--blue);background:#e8efff}
-i{width:7px;height:7px;border-radius:50%;background:var(--dot);display:inline-block;flex-shrink:0}
-.pending{--dot:#939fb1;--bg:#f1f3f6;--ink:#576375}
-.ready{--dot:#3979f7;--bg:#e9f1ff;--ink:#225bc7}
-.changes{--dot:#f09a38;--bg:#fff3e1;--ink:#9d5a12}
-.approved{--dot:#1bb682;--bg:#e4f8ef;--ink:#137554}
-.group,.feedback{border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-bottom:16px}
-.area,.row{width:100%;border-radius:0;text-align:left;justify-content:start;padding:14px 21px}
-.area{background:#fafbfe;gap:11px;font-size:16px;letter-spacing:-.3px}
-.area b{font-size:12px}
-.tile{width:32px;height:32px;border-radius:9px;background:#e8efff;color:#3164e3}
-.group:nth-child(2) .tile{color:#8654d3;background:#f1eafd}
-.area>svg,.row>svg{color:#8894a8}
-h4{padding:18px 24px 12px;border-top:1px solid var(--line);font-size:14px}
-.row{display:grid;grid-template-columns:20px 1fr 22% 9% 16px;border-top:1px solid #eef0f4;min-height:54px;font-weight:400;padding-left:26px}
-.mark{border:1.6px solid #c6ceda;width:16px;height:16px;border-radius:50%;color:white}
-.mark:not(.pending){border-color:var(--dot);background:var(--dot)}
-.pill{display:inline-flex;font-size:12px;background:var(--bg);color:var(--ink);border-radius:20px;gap:6px;justify-self:start;padding:5px 10px;font-weight:500}
-.pill i{width:6px;height:6px}
-.chat{font-size:13px;color:#788497;gap:6px}
-.empty{display:grid;justify-items:center;gap:15px;padding:42px;color:var(--muted)}
-.feedback{width:100%;display:block;text-align:left;padding:20px}
-.feedback .pill{margin-left:12px}
-dialog,.login form{border:0;color:inherit;border-radius:18px;width:min(480px,95vw);padding:27px;box-shadow:0 20px 80px #17264726;background:white;max-height:92dvh}
-dialog::backdrop{background:#12244555;backdrop-filter:blur(3px)}
-dialog .line{margin-bottom:20px}
-label{display:grid;gap:7px;font-weight:550;margin:18px 0;font-size:13px}
-input,textarea{border-radius:8px;border:1px solid #d7dfe9;padding:11px;font-weight:400;font-size:14px;width:100%;min-width:0}
-textarea{margin-top:18px;resize:vertical}
-p{margin:14px 0;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
-.muted,.upload{color:var(--muted)}
-.upload{position:relative;cursor:pointer;font-weight:450;margin:12px 0 22px;overflow-wrap:anywhere}
-.upload input{opacity:0;position:absolute;inset:0;cursor:pointer}
-.actions{justify-content:flex-end}
-hr{border:none;border-top:1px solid var(--line);margin:22px 0}
-.note{padding:14px;background:#f6f8fc;border-radius:10px;margin-top:12px}
-.note p{margin:7px 0 0}
-.warning{color:#99520f}
-img,video{width:100%;max-height:320px;object-fit:contain;margin-top:12px;border-radius:7px}
-#error:not(:empty){color:#be3d3d;margin-top:12px}
-#notice:not(:empty){position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#17243e;color:white;border-radius:10px;padding:14px 20px;z-index:5}
-.login{background:#edf4ff url(/hills.svg) bottom right/cover no-repeat;min-height:100dvh;display:grid;place-items:center}
-.login form{width:min(390px,94vw);padding:32px}
-.login .brand{padding:0 0 28px}
-.login .primary{width:100%}
-@media(max-width:1100px){:root{--side:202px}.tabs{gap:16px}.tabs button{font-size:12px}.banner{background-size:57% 100%}.row{grid-template-columns:20px 1fr 155px 50px 16px}}
-@media(max-width:900px){aside{display:none;width:245px}article{margin:0}.show aside,[data-act=menu]{display:flex}.show .shade{position:fixed;inset:0;background:#14244255;z-index:2}}
-@media(max-width:650px){
-header{gap:5px;height:58px}header>svg,header>span{display:none}.content{margin-top:22px}
-h1{font-size:24px}.primary{padding:10px 12px;font-size:13px}
-.banner{padding:18px 16px 76px;background-size:100% 100px;margin:17px 0 20px}
-.metrics{margin-top:14px;gap:8%}.metric{width:46%;min-width:0}.metric strong{font-size:25px;margin-right:5px}.metric span{font-size:10px}
-.search{width:46%}.tabs{gap:20px;margin-top:5px}.area{padding:12px;font-size:14px}
-.row{padding:12px;grid-template-columns:18px 1fr 35px 14px;gap:7px}
-.row .pill{grid-area:2/2;width:fit-content;font-size:11px;padding:3px 7px}
-h4{padding:14px}.title{font-size:13px}.line{flex-wrap:wrap}.heading{flex-wrap:nowrap}
-dialog{padding:19px}.actions{flex-wrap:wrap}
+const spanish = {
+ 'Review selection changed. Refresh and try again.':'La selección de subtareas ha cambiado. Actualiza la página e inténtalo de nuevo.',
+ 'Message not found.':'No se encontró el mensaje.',
+ 'This message has changed. Refresh and try again.':'El mensaje ha cambiado. Actualiza la página e inténtalo de nuevo.',
+ 'Invalid status.':'Estado no válido.',
+ "Account not found.":"No se encontró la cuenta.",
+ "Account changed. Reopen client access.":"La cuenta ha cambiado. Vuelve a abrir el acceso del cliente.",
+ "Set a password first.":"Asigna una contraseña primero.",
+ "Invalid username.":"Usa letras sin acentos, números o . _ @ + - . El usuario admin está reservado.",
+ "Username already in use.":"Ese nombre de usuario ya está en uso.",
+ "Use 12 to 120 characters without leading or trailing spaces.":"Usa entre 12 y 120 caracteres sin espacios al principio ni al final.",
+ "Invalid parent.":"Elige una tarea principal válida.",
+ "Invalid position.":"Solo puedes ordenar tareas del mismo grupo, sección y nivel.",
+ "Restore the parent first.":"Restaura primero la tarea principal.",
+ "Invalid reply.":"El comentario no pertenece a esta tarea.",
+ "Approve all subtasks first.":"Aprueba primero todas las subtareas.",
+  "Delivery workspace": "Panel de entregas",
+  "Language": "Idioma",
+  "Sign in": "Iniciar sesión",
+  "Username": "Usuario",
+  "Password": "Contraseña",
+  "Workspace": "Espacio de trabajo",
+  "Tasks": "Tareas",
+  "Feedback": "Comentarios",
+  "Clients": "Clientes",
+  "Client": "Cliente",
+  "Add client": "Añadir cliente",
+  "Admin": "Administrador",
+  "Workspace owner": "Propietario",
+  "Sign out": "Cerrar sesión",
+  "Menu": "Menú",
+  "Refresh": "Actualizar",
+  "Client access": "Acceso del cliente",
+  "New task": "Nueva tarea",
+  "Delivery progress": "Progreso de la entrega",
+  "Development": "Desarrollo",
+  "Client approval": "Aprobación del cliente",
+  "Search tasks": "Buscar tareas",
+  "Search tasks...": "Buscar tareas...",
+  "Collapse or expand all": "Plegar o desplegar todo",
+  "All tasks": "Todas",
+  "Pending": "Pendiente",
+  "Ready for review": "Lista para revisar",
+  "Changes requested": "Cambios solicitados",
+  "Approved": "Aprobada",
+  "No feedback here": "Sin comentarios",
+  "No matching tasks": "No hay tareas que coincidan",
+  "No tasks yet": "Aún no hay tareas",
+  "Show all tasks": "Ver todas las tareas",
+  "Add the first task": "Añadir la primera tarea",
+  "Close": "Cerrar",
+  "Mark ready for review": "Marcar como lista para revisar",
+  "Approve task": "Aprobar tarea",
+  "Attached feedback": "Imagen adjunta",
+  "No comments yet.": "Aún no hay comentarios.",
+  "Comment": "Comentar",
+  "Write a comment...": "Escribe un comentario...",
+  "Attach image or video · 25 MB": "Adjuntar imagen o vídeo · 25 MB",
+  "Request changes": "Pedir cambios",
+  "Save this password now. It won’t be shown again.": "Guarda esta contraseña ahora. No volverá a mostrarse.",
+  "Done": "Listo",
+  "Client name": "Nombre del cliente",
+  "A private client account will be created automatically.": "Se creará automáticamente una cuenta privada para el cliente.",
+  "Create client": "Crear cliente",
+  "Generate a password for the first sign-in or replace the current one. This signs the client out of all sessions.": "Genera una contraseña para el primer acceso o reemplaza la actual. Se cerrarán todas las sesiones del cliente.",
+  "Generate new password": "Generar nueva contraseña",
+  "Task name": "Nombre de la tarea",
+  "Group": "Grupo",
+  "Choose or type a group": "Elige un grupo o escribe uno nuevo",
+  "Section (optional)": "Sección (opcional)",
+  "Create task": "Crear tarea",
+  "Approve task?": "¿Aprobar tarea?",
+  "Approval closes this task and its feedback.": "Al aprobar la tarea, se cerrará y no se podrán añadir más comentarios.",
+  "Confirm approval": "Confirmar aprobación",
+  "Task approved": "Tarea aprobada",
+  "Task created": "Tarea creada",
+  "Maximum file size is 25 MB.": "El tamaño máximo es de 25 MB.",
+  "Cannot read this file.": "No se puede leer el archivo.",
+  "Choose a PNG, JPEG, GIF, WebP, MP4, MOV or WebM file.": "Elige un archivo PNG, JPEG, GIF, WebP, MP4, MOV o WebM.",
+  "Invalid origin.": "Origen no válido.",
+  "Not found.": "No se encontró el recurso.",
+  "Invalid request.": "Solicitud no válida.",
+  "Request too large.": "La solicitud es demasiado grande.",
+  "Client name already exists.": "Ya existe un cliente con ese nombre.",
+  "Invalid input.": "Datos no válidos.",
+  "Database unavailable. Please try again.": "Base de datos no disponible. Inténtalo de nuevo.",
+  "Incorrect username or password.": "Usuario o contraseña incorrectos.",
+  "Sign in to continue.": "Inicia sesión para continuar.",
+  "Not allowed.": "Acción no permitida.",
+  "Client not found.": "No se encontró el cliente.",
+  "Task not found.": "No se encontró la tarea.",
+  "Unknown action.": "Acción desconocida.",
+  "This task has changed. Refresh and try again.": "La tarea ha cambiado. Actualiza la página e inténtalo de nuevo.",
+  "Write a comment or attach a file.": "Escribe un comentario o adjunta un archivo.",
+  "Failed to fetch": "No se pudo conectar con el servidor.",
+  "Check the highlighted field.": "Revisa los datos del formulario.",
+  "Task": "tarea",
+  "of": "de",
+  "tasks": "tareas"
 }
-.search{border-radius:8px}
-@media(max-width:650px){.banner{background-size:100% 80px;padding-bottom:86px}.tabs{flex-wrap:wrap;column-gap:13px;row-gap:0}.tabs button{padding:9px 0}}
-#language{font:inherit;font-size:13px;border:1px solid #dfe4ec;border-radius:8px;background:white;color:#39455a;padding:8px;cursor:pointer}
-.login #language{float:right}
-@media(max-width:650px){header .outline{font-size:0;gap:0}header #language{max-width:92px}header{padding:0 2%}.metric{font-size:12px}.metric span{display:block}.metric strong{margin-bottom:2px}.bar{margin-top:7px}.login form{padding:22px}}
+let lang='es'
+try{ if(localStorage.getItem('handoff.language')==='en')lang='en' }catch{}
+function tr(key){
+ return lang==='es'&&Object.hasOwn(spanish,key)?spanish[key]:key
+}
+function picker(){
+ return `<select id="language" aria-label="${tr('Language')}">
+ <option lang="es" value="es" ${lang==='es'?'selected':''}>Español</option>
+ <option lang="en" value="en" ${lang==='en'?'selected':''}>English</option></select>`
+}
+function setLocale(){
+ document.documentElement.lang=lang
+ document.title='Handoff · '+tr('Delivery workspace')
+}
+setLocale()
+document.onchange=({target})=>{
+ if(target.dataset?.act==='setStatus'){
+  const task=tasks.find(t=>t.id===+target.dataset.id), next=target.value
+  target.value=task.status
+  if(task.status==='approved'&&next!=='ready'&&!confirm(say('¿Reabrir esta tarea? También volverán a pendientes sus tareas superiores aprobadas.','Reopen this task? Approved ancestors will also return to pending.')))return
+  return run(target,()=>changeStatus(task,next))
+ }
+ if(target.id!=='language')return
+ lang=target.value==='en'?'en':'es'
+ try{localStorage.setItem('handoff.language',lang)}catch{}
+ setLocale()
+ $('#notice').textContent=''
+ if(db)return run(null,()=>load())
+ const fields=[...document.querySelectorAll('#login input')].map(i=>i.value)
+ login()
+ document.querySelectorAll('#login input').forEach((input,i)=>input.value=fields[i])
+}
+const $=s=>document.querySelector(s), root=$('#root'), modal=$('dialog')
+const paths={
+ send:'M21 3 3 10l7 3 3 8 8-18ZM10 13 21 3',
+ reply:'M10 6 4 12l6 6M4 12h10q6 0 6 7',
+ edit:'M4 16 16 4l4 4L8 20l-5 1zM14 6l4 4',
+ bin:'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7',
+ expand:'M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7',
+ tasks:'M9 5h12M9 12h12M9 19h12M2 5l1 1 2-3M2 12l1 1 2-3M2 19l1 1 2-3',
+ chat:'M21 11a9 9 0 0 1-9 9 11 11 0 0 1-4-.7L3 21l1.2-5A9 9 0 1 1 21 11Z',
+ users:'M14 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 1 5 6',
+ plus:'M12 5v14M5 12h14',right:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',
+ exit:'M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5',
+ search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+ close:'M6 6l12 12M6 18 18 6',menu:'M3 5h18M3 12h18M3 19h18',
+ layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ page:'M4 3h16v18H4zM4 8h16M9 8v13',
+ check:'M4 12l5 5L20 6', attach:'M21 11 12 20A6 6 0 0 1 3.5 11.5L13 2a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8L15 6',
+ key:'M14 14a6 6 0 1 0-4-4L2 18v4h5v-3h3zM16 8h.1',
+ collapse:'M6 3l6 6 6-6M6 21l6-6 6 6', grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ refresh:'M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3'
+}
+const icon=(k,n=18)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`
+const logo=`<div class="brand"><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#285cef" d="M1 18 10 3h9l-9 15zM13 18 22 3h9l-9 15z"/><path fill="#78a8ff" d="M1 30 7 20h15l-6 10z"/></svg>Handoff</div>`
+const labels=()=>({all:tr('All tasks'),pending:tr('Pending'),ready:tr('Ready for review'),changes:tr('Changes requested'),approved:tr('Approved')})
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(a,t,c='',extra='')=>`<button type="button" class="${c}" data-act="${a}" ${extra}>${t}</button>`
+const small=(a,i,t)=>btn(a,icon(i),'square',`title="${t}" aria-label="${t}"`)
+const ownerName='Gianfranco'
+const authorName=n=>n.is_owner?ownerName:n.author
+const avatar=c=>`<span class="avatar">${esc(c.name[0].toUpperCase())}</span>`
+let db, client, tasks, filter='all', page='Tasks', search='', active, timer
+function notice(msg){
+ const el=modal.open?$('#error'):$('#notice')
+ el.textContent=tr(/^Check the .* field[.]$/.test(msg)?'Check the highlighted field.':msg)
+ clearTimeout(timer)
+ timer=setTimeout(()=>el.textContent='',4500)
+}
+async function api(op,args={}){
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...args})})
+ const v=await r.json()
+ if(!r.ok){
+  if(r.status===401 && op!=='login')login()
+  throw Error(v.error)
+ }
+ return v
+}
+function reset(){
+ page='Tasks'; filter='all'; search='';  folds.clear(); initializedTree=false
+}
+function login(){
+ modal.close();db=client=null;reset()
+ root.innerHTML=`<div class="login"><form id="login">${picker()}${logo}<h1>${tr("Sign in")}</h1>
+ <label>${tr("Username")}<input name="username" autocomplete="username" required></label>
+ <label>${tr("Password")}<input type="password" name="password" autocomplete="current-password" required></label>
+ <button class="primary">${tr("Sign in")}</button></form></div>`
+}
+async function load(id=client?.id,username){
+ const serial=++generation
+ const result=await api('state',{compact:page!=='Feedback'||!!route()})
+ if(serial!==generation)return
+ db=result
+ const link=route()
+ if(link)id=db.tasks.find(t=>t.id===+link[1])?.client||id
+ client=db.clients.find(c=>username?c.username===username:c.id===id)||db.clients[0]
+ tasks=db.tasks.filter(t=>t.client===client.id)
+ if(!initializedTree){tasks.filter(t=>t.parent&&children(t.id).length).forEach(t=>folds.add(t.id));initializedTree=true}
+ render()
+ if(link)await details(+link[1],+link[2]||1,true)
+}
+function render(){
+ const owner=db.admin, noteCount=tasks.reduce((sum,t)=>sum+countOf(t),0)
+ const count=k=>tasks.filter(t=>k==='all'||t.status===k).length
+ const progress=(label,n)=>`<div class="metric"><div>${label}</div><strong>${tasks.length?Math.round(100*n/tasks.length):0}%</strong>
+ <span>${n} ${tr("of")} ${tasks.length} ${tasks.length===1?(lang==="es"?"tarea":"task"):tr("tasks")}</span><div class="bar"><div style="width:${100*n/(tasks.length||1)}%"></div></div></div>`
+ root.innerHTML=`${owner?`<div class="shade" data-act="menu"></div><aside>${logo}
+ <nav><h5>${tr("Workspace")}</h5>${['Tasks','Feedback'].map((p,i)=>btn(p,icon(i?'chat':'tasks')+tr(p)+(i&&noteCount?`<b>${noteCount}</b>`:''),page===p?'selected':'')).join('')}</nav>
+ <div class="clients"><h5>${owner?tr('Clients'):tr('Client')}${owner?small('addClient','plus',tr('Add client')):''}</h5>
+ ${db.clients.map(c=>btn('client',avatar(c)+`<span class="truncate">${esc(c.name)}</span>`+(client.id===c.id?'<i></i>':''),client.id===c.id?'current':'',`data-id="${c.id}"`)).join('')}
+ ${owner?btn('addClient',icon('plus',17)+tr('Add client'),'subtle'):''}</div>
+ <footer><span class="avatar me">${owner?ownerName[0]:esc(client.name[0])}</span><div><strong>${owner?ownerName:esc(client.name)}</strong><small>${owner?tr('Admin'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>`:''}
+ <article class="${owner?'':'portal'}"><header>${owner?`${small('menu','menu',tr('Menu'))}${icon('users')}<span>${tr('Clients')}</span>${icon('right',14)}<strong class="truncate">${esc(client.name)}</strong>`:`<div class="client-identity"><span class="monogram">${esc(client.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><strong>${esc(client.name)}</strong><small>Handoff · ${say('Portal del cliente','Client portal')}</small></div></div>`}
+ <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh'))}${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):small('logout','exit',tr('Sign out'))}</header>
+ <div class="content">${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
+ `<div class="line heading"><h1>${say('Tu proyecto','Your project')}</h1>
+ ${btn('reviewQueue',icon('check')+say('Por revisar','To review')+' · '+count('ready'),'primary')}</div>`}
+ <section class="banner"><h3>${tr("Delivery progress")}</h3><div class="metrics">${progress(tr('Development'),count('ready')+count('approved'))}${progress(tr('Client approval'),count('approved'))}</div></section>
+ <div class="line toolbar">${owner?`<h2>${tr(page)}</h2>`:`<div class="portalNav">${['Tasks','Feedback'].map(p=>btn(p,tr(p)+(p==='Feedback'?' · '+noteCount:''),page===p?'selected':'')).join('')}</div>`}${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
+ <div class="tabs">${Object.entries(labels()).map(([k,l])=>btn('filter',`${k==='all'?'':`<i class="${k}"></i>`}${l} <b>${count(k)}</b>`,k===filter?'chosen':'',`data-key="${k}"`)).join('')}</div>
+ <div id="list"></div></div></article>`
+ list()
+}
+const status=t=>`<span class="pill ${t.status}"><i></i>${labels()[t.status]}</span>`
+const say=(es,en)=>lang==='es'?es:en
+const children=id=>id==null?[]:tasks.filter(t=>t.parent===id)
+const route=()=>typeof location==='undefined'?null:/^#\/task\/(\d+)(?:\/(\d+))?$/.exec(location.hash)
+const action=(act,id,text,cls='square',title='')=>btn(act,text,cls,`data-id="${id}" title="${esc(title)}" aria-label="${esc(title||text)}"`)
+const countOf=t=>t.count??t.notes?.length??0
+let initializedTree=false, dragged=null, thread, full=false, generation=0, draftFiles=[], removed=[], replyTo=null
+const folds=new Set()
+function pageLink(id,text,cls='',p=1){
+ return `<a class="${cls}" href="#/task/${id}/${p}">${text}</a>`
+}
+function resetRoute(){
+ setLocale()
+ if(route())history.replaceState(null,'',location.pathname)
+ modal.close()
+ generation++
+ full=false
+}
+function childMetrics(kids){
+ if(!kids.length)return ''
+ const ratio=key=>kids.filter(k=>k.status===key).length+'/'+kids.length
+ return `<span class="childMetrics"><span>${icon('check',13)}${ratio('approved')} ${say('aprobadas','approved')}</span><span>${icon('send',12)}${ratio('ready')} ${say('por revisar','for review')}</span></span>`
+}
+function treeRow(t,depth=0,flat=false){
+ const kids=flat?[]:children(t.id), folded=folds.has(t.id)&&!search
+ const edit=say('Editar','Edit'), add=say('Añadir subtarea','Add subtask')
+ const tools=db.admin?action('sub',t.id,icon('plus',17),'square',add)+action('edit',t.id,icon('edit',16),'square',edit)+action('trash',t.id,icon('bin',16),'square risk',say('Mover a la papelera','Move to trash')):''
+ const title=`<span class="title">${flat&&t.parent?`<small>${lineage(t).map(k=>esc(k.title)).join(' / ')}</small>`:''}${esc(t.title)}</span>`
+ const ratio=childMetrics(flat?children(t.id):kids)
+ return `<div class="item" data-item="${t.id}" style="--level:${depth}">
+ ${db.admin?`<span draggable="true" class="grip" data-drag="${t.id}" title="${say('Arrastrar para ordenar','Drag to reorder')}">⠿</span>`:''}
+ ${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):`<span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span>`}
+ ${btn('open',title+ratio,'taskname',`data-id="${t.id}"`)}
+ ${db.admin?reviewControls(t):status(t)}
+ ${pageLink(t.id,icon('chat',15)+' '+countOf(t),'chat')}
+ <div class="tools">${tools}<a href="#/task/${t.id}/1" class="square" title="${say('Abrir página','Open page')}" aria-label="${say('Abrir página','Open page')}">${icon('expand',16)}</a></div>
+ </div>${folded?'':kids.map(k=>treeRow(k,depth+1)).join('')}`
+}
+function list(){
+ const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.title,t.description].join(' ').toLowerCase().includes(search.toLowerCase()))
+ const flat=!!search||filter!=='all'
+ const html=page==='Tasks'?(flat?found:tasks.filter(t=>!t.parent)).map(t=>`<section class="treeGroup">${treeRow(t,0,flat)}</section>`).join(''):
+ found.flatMap(t=>(t.notes||[]).map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(authorName(n))} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
+ $('#list').innerHTML=html||`<div class="empty">${icon(page==='Tasks'?'tasks':'chat',30)}<h3>${page==='Feedback'?tr('No feedback here'):tasks.length?tr('No matching tasks'):tr('No tasks yet')}</h3>${tasks.length?btn('clear',tr('Show all tasks'),'outline'):db.admin?btn('new',tr('Add the first task'),'primary'):''}</div>`
+}
+function clearDrag(){
+ document.querySelectorAll('.drop-before,.drop-after,.dragging').forEach(el=>el.classList.remove('drop-before','drop-after','dragging'))
+}
+document.ondragstart=e=>{
+ if(!e.target.dataset.drag)return
+ dragged=+e.target.dataset.drag
+ e.dataTransfer.setData('text/plain',String(dragged))
+ e.dataTransfer.effectAllowed='move'
+ e.target.closest('[data-item]').classList.add('dragging')
+}
+document.ondragend=()=>{clearDrag();dragged=null}
+document.ondragover=e=>{
+ const dest=e.target.closest('[data-item]')
+ if(e.target.closest('#dropzone')){e.preventDefault();return}
+ if(!dragged)return
+ document.querySelectorAll('.drop-before,.drop-after').forEach(el=>el.classList.remove('drop-before','drop-after'))
+ if(!dest)return
+ const from=tasks.find(t=>t.id===dragged), to=tasks.find(t=>t.id===+dest.dataset.item)
+ if(!from||!to||from.id===to.id||from.parent!==to.parent)return
+ e.preventDefault()
+ const r=dest.getBoundingClientRect()
+ dest.classList.add(e.clientY<r.top+r.height/2?'drop-before':'drop-after')
+}
+document.ondrop=e=>{
+ const dest=e.target.closest('[data-item]')
+ if(e.target.closest('#dropzone')){e.preventDefault();return addFiles(e.dataTransfer.files)}
+ if(!dest||!db.admin||!dragged)return
+ e.preventDefault()
+ const id=dragged, target=+dest.dataset.item, after=dest.classList.contains('drop-after')
+ clearDrag();dragged=null
+ if(id===target)return
+ run(null,async()=>{
+  const group=tasks.find(t=>t.id===target)
+  const siblings=tasks.filter(t=>t.parent===group.parent)
+  if(!siblings.some(t=>t.id===id))throw Error(tr('Invalid position.'))
+  const rest=siblings.filter(t=>t.id!==id), i=rest.findIndex(t=>t.id===target)
+  const positions=new Map([...document.querySelectorAll('[data-item]')].map(el=>[el.dataset.item,el.getBoundingClientRect().top]))
+  await api('move',{id,before:after?rest[i+1]?.id||null:target})
+  await load()
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+   document.querySelectorAll('[data-item]').forEach(el=>{
+    const delta=positions.get(el.dataset.item)-el.getBoundingClientRect().top
+    if(delta)el.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],{duration:240,easing:'ease-out'})
+   })
+ })
+}
+function popup(title,body){
+ modal.className=""
+ modal.innerHTML=`<div class="line"><h2>${esc(title)}</h2>${small('close','close',tr('Close'))}</div>${body}<div role="alert" id="error"></div>`
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+}
+function reviewControls(t){
+ if(db.admin){
+  const label=say('Cambiar estado','Change status')
+  const ready=tr('Mark ready for review')
+  const choices=['pending','ready','changes'].map(k=>`<option value="${k}" ${k===t.status?'selected':''}>${labels()[k]}</option>`).join('')
+  return `<div class="reviewBar"><label class="pill ${t.status}"><i></i>${labels()[t.status]}${icon('down',13)}
+  <select data-act="setStatus" data-id="${t.id}" aria-label="${label}: ${esc(t.title)}">${t.status==='approved'?`<option value="approved" selected disabled>${tr('Approved')}</option>`:''}${choices}</select></label>
+  ${['pending','changes'].includes(t.status)?action('markReady',t.id,icon('send',16)+'<span>'+ready+'</span>','readyCTA',ready):t.status==='ready'?action('withdraw',t.id,icon('reply',16)+'<span>'+say('Retirar de revisión','Withdraw review')+'</span>','withdraw',say('Volver a pendiente','Back to pending')):''}</div>`
+ }
+ if(t.status==='approved')return ''
+ return btn('approve',icon('check')+tr('Approve task'),'approveAction')
+}
+function approvalWarning(t){
+ const blockers=children(t.id).filter(k=>k.status!=='approved')
+ const guidance=blockers.length?say('Antes de aprobar esta tarea, revisa y aprueba todas sus subtareas. Faltan estas:','Review and approve every subtask before approving this task. Still outstanding:'):''
+ const notReady=t.status!=='ready'?say('El responsable aún debe marcar esta tarea como lista para revisar.','The owner must mark this task ready for review.'):''
+ if(!guidance&&!notReady)return ''
+ return `<div class="guidance" role="alert"><strong>${say('Aún no puedes aprobar esta tarea','This task cannot be approved yet')}</strong>
+ ${guidance?`<p>${guidance}</p>${blockers.map(k=>pageLink(k.id,`<span>${esc(k.title)}<small>${children(k.id).length?children(k.id).length+' · '+say('Subtareas','Subtasks')+' · ':''}${countOf(k)} ${tr('Feedback')}</small></span>`+status(k),'childLink')).join('')}`:''}
+ ${notReady?`<p>${notReady}</p>`:''}</div>`
+}
+function mediaHTML(src,mime){
+ return mime.startsWith('image')?`<a href="${src}" target="_blank" rel="noopener"><img src="${src}" loading="lazy" alt="${tr('Attached feedback')}"></a>`:`<video controls preload="metadata" playsinline src="${src}"></video>`
+}
+function inlineMarkdown(value){
+ // Only generate tags from a small allowlist. Text and link attributes are escaped.
+ const token=/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g
+ return value.split(token).map((part,i)=>{
+  if(!(i%2))return esc(part)
+  if(part.startsWith('**'))return '<strong>'+esc(part.slice(2,-2))+'</strong>'
+  if(part.startsWith('*'))return '<em>'+esc(part.slice(1,-1))+'</em>'
+  if(part.startsWith('`'))return '<code>'+esc(part.slice(1,-1))+'</code>'
+  const sep=part.indexOf('](')
+  return `<a href="${esc(part.slice(sep+2,-1))}" rel="noopener noreferrer" target="_blank">${esc(part.slice(1,sep))}</a>`
+ }).join('')
+}
+function markdown(text){
+ let html='',listTag=''
+ for(const line of text.split(/\r?\n/)){
+  const bullet=/^([-*]|\d+\.)\s+/.exec(line)
+  const type=bullet?(/^\d/.test(line)?'ol':'ul'):''
+  if(type!==listTag){
+   if(listTag)html+='</'+listTag+'>'
+   if(type)html+='<'+type+'>'
+   listTag=type
+  }
+  if(bullet){html+='<li>'+inlineMarkdown(line.slice(bullet[0].length))+'</li>';continue}
+  const heading=/^(#{1,3}|>)\s+/.exec(line)
+  const tag=heading?(heading[1]==='>'?'blockquote':'h'+(heading[1].length+1)):'p'
+  if(line.trim())html+='<'+tag+'>'+inlineMarkdown(line.slice(heading?.[0].length||0))+'</'+tag+'>'
+ }
+ return html+(listTag?'</'+listTag+'>':'')
+}
+function commentBox(t){
+ if(t.status==='approved')return ''
+ return `<form id="comment"><div id="replying"></div>
+ <textarea name="text" aria-label="${tr('Comment')}" rows="3" placeholder="${db.admin?say('Escribe una respuesta…','Write a reply…'):say('Describe los cambios que necesitas…','Describe the changes you need…')}" maxlength="4000"></textarea>
+ <label class="upload">${icon('attach')}<span>${tr('Attach image or video · 25 MB')}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
+ <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="primary">${tr('Request changes')}</button>`:''}<button class="${!db.admin&&t.status==='ready'?'outline':'primary'}" value="comment">${tr('Comment')}</button></div></form>`
+}
+function noteHTML(n){
+ const edited=n.edited?` <small>· ${say('Editado','Edited')}</small>`:''
+ const quote=n.reply?`<blockquote>${icon('reply',14)} ${say('En respuesta a','Replying to')} <strong>${esc(n.quoted_owner?ownerName:n.quoted_author||say('Mensaje eliminado','Deleted message'))}</strong><br>${esc(n.quoted_author?(n.quote||say('Adjunto','Attachment')):'')}</blockquote>`:''
+ return `<div class="note ${n.mine?'mine':''}" data-note="${n.id}"><div class="line"><strong>${esc(authorName(n))}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
+ ${quote}${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
+ ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
+ <div class="noteActions">${active?.status!=='approved'?action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply')):''}
+ ${n.mine?action('editNote',n.id,say('Editar','Edit'),'reply')+action('deleteNote',n.id,say('Eliminar','Delete'),'reply'):''}</div></div>`
+}
+function discussion(t){
+ const {notes,total,pages,page:p}=thread
+ const pager=`<div class="pager">${p<pages?action('turn',p+1,say('‹ Anteriores','‹ Older'),'outline'):''}
+ <span>${p} / ${pages}</span>${p>1?action('turn',p-1,say('Más recientes ›','Newer ›'),'outline'):''}</div>`
+ return `<section class="discussion"><div class="line"><h3>${tr('Feedback')} · ${total}</h3>${pages>1?pager:''}</div>
+ <div class="messages">${[...notes].reverse().map(noteHTML).join('')||`<p class="muted">${tr('No comments yet.')}</p>`}</div>
+ ${commentBox(t)}</section>`
+}
+function detailBranch(k){
+ const sub=children(k.id)
+ const link=pageLink(k.id,`<span>${esc(k.title)}${childMetrics(sub)}</span><span class="branchMeta">${countOf(k)?icon('chat',14)+' '+countOf(k):''}${db.admin?'':status(k)}</span>`,'childLink')
+ const line=`<div class="branchRow">${link}${db.admin?reviewControls(k):''}</div>`
+ return sub.length?`<details class="branch" data-branch="${k.id}"><summary>${icon('right',16)}${line}</summary><div>${sub.map(detailBranch).join('')}</div></details>`:line
+}
+function drawDetail(){
+ const t=active, kids=children(t.id), parent=tasks.find(k=>k.id===t.parent)
+ const adminTools=db.admin?`<div class="tools">${action('edit',t.id,icon('edit',15)+say('Editar','Edit'),'outline',say('Editar','Edit'))}${action('sub',t.id,icon('plus',16)+say('Subtarea','Subtask'),'outline',say('Añadir subtarea','Add subtask'))}</div>`:''
+ const path=`<div class="crumb">${lineage(t).map(p=>pageLink(p.id,esc(p.title))).join(' / ')}</div>`
+ const body=`<div class="detail-body"><div class="line">${db.admin?'':status(t)}${reviewControls(t)}</div><div id="guidance"></div>
+ <div class="workspace-grid"><div class="description">
+ <div class="line"><h3>${say('Descripción','Description')}</h3>${adminTools}</div>
+ <div class="md">${markdown(t.description||'')||`<p class="muted">${say('Sin descripción','No description')}</p>`}</div>
+ ${t.assets.map(a=>mediaHTML('/asset/'+a.id,a.mime)).join('')}
+ ${kids.length?`<h3 class="kidTitle">${say('Subtareas','Subtasks')} · ${childMetrics(kids)}</h3><div class="detailTree">${kids.map(detailBranch).join('')}</div>`:''}
+ </div>${discussion(t)}</div></div>`
+ if(!full){
+  popup(t.title,path+pageLink(t.id,icon('expand',16)+say('Abrir página completa','Open full page'),'wideLink',thread.page)+body)
+  modal.classList.add('quick')
+  return
+ }
+ const sequence=ordered(), index=sequence.indexOf(t)
+ const prev=sequence[index-1],next=sequence[index+1]
+ document.title=t.title+' · Handoff'
+ $('.content').innerHTML=`<div class="detail"><div class="line detail-nav">
+ ${btn('back','← '+tr('Tasks'),'outline')}
+ <div class="pager">${prev?pageLink(prev.id,'‹ '+say('Anterior','Previous')):''}<span>${index+1} / ${sequence.length}</span>${next?pageLink(next.id,say('Siguiente','Next')+' ›'):''}</div></div>
+ ${path}<h1>${esc(t.title)}</h1>${body}</div>`
+}
+function ordered(){
+ const result=[]
+ function walk(t){result.push(t);children(t.id).forEach(walk)}
+ tasks.filter(t=>!t.parent).forEach(walk)
+ return result
+}
+function lineage(t){
+ const chain=[]
+ for(let p=tasks.find(k=>k.id===t.parent);p;p=tasks.find(k=>k.id===p.parent))chain.unshift(p)
+ return chain
+}
+async function details(id,p=1,isPage=false){
+ const current=++generation
+ const t=tasks.find(k=>k.id===id)
+ if(!t){resetRoute();render();notice(tr('Task not found.'));return}
+ const data=await api('thread',{id,page:p})
+ if(current!==generation)return
+ active=t;thread=data;full=isPage;replyTo=null
+ drawDetail()
+ if(isPage)window.scrollTo(0,0)
+}
+function confirmReview(){
+ const message=approvalWarning(active)
+ if(message){
+  $('#guidance').innerHTML=message
+  $('#guidance').scrollIntoView({block:'nearest'})
+  return
+ }
+ $('#guidance').innerHTML=`<div class="guidance"><strong>${tr('Approve task?')}</strong><p>${tr('Approval closes this task and its feedback.')}</p>
+ <div class="actions">${btn('cancelConfirm',say('Cancelar','Cancel'),'outline')}${btn('confirm',tr('Confirm approval'),'approveAction')}</div></div>`
+}
+function editTask(t=null,parent=null){
+ draftFiles=[];removed=[]
+ const item=t||{}
+ const parentId=parent?.id||item.parent||0
+ const excluded=new Set()
+ function exclude(k){excluded.add(k.id);children(k.id).forEach(exclude)}
+ if(t)exclude(t)
+ const command=(name,caption,title)=>btn('format',caption,'square',`data-format="${name}" title="${title}" aria-label="${title}"`)
+ const heading=t?say('Editar tarea','Edit task'):parent?say('Nueva subtarea','New subtask'):tr('New task')
+ popup(heading,`<form id="task" data-item="${item.id||0}" data-revision="${item.revision||0}">
+ <label>${tr('Task name')}<input name="title" value="${esc(item.title||'')}" autocomplete="off" required maxlength="240" autofocus></label>
+ <label>${say('Tarea principal','Parent task')}<select name="parent">
+ <option value="0">${say('Ninguna · Tarea independiente','None · Standalone task')}</option>
+ ${ordered().filter(k=>!excluded.has(k.id)).map(k=>`<option value="${k.id}" ${parentId===k.id?'selected':''}>${esc([...lineage(k),k].map(p=>p.title).join(' / '))}</option>`).join('')}</select></label>
+ <div class="line"><strong>${say('Descripción opcional','Optional description')}</strong>${btn('preview',say('Vista previa','Preview'),'reply')}</div>
+ <div class="editorbox"><div class="format">${command('heading','H',say('Título','Heading'))}${command('bold','<strong>B</strong>',say('Negrita','Bold'))}${command('italic','<em>I</em>',say('Cursiva','Italic'))}${command('list','• ≡',say('Lista','List'))}${command('link','↗',say('Enlace','Link'))}<small>Markdown</small></div>
+ <textarea name="description" rows="5" aria-label="${say('Descripción','Description')}" maxlength="30000" placeholder="${say('Explica qué debe revisar el cliente…','Explain what the client should review…')}">${esc(item.description||'')}</textarea><div class="md" id="preview" hidden></div></div>
+ <label id="dropzone">${icon('attach')}${say('Adjunta o arrastra imágenes, GIF o vídeos · 25 MB','Attach or drop images, GIFs or videos · 25 MB')}<input multiple type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
+ <div id="files"></div>
+ ${t&&t.status!=='pending'?`<p class="muted">${say('Si cambias el contenido, se solicitará una nueva revisión.','Changing content requires a new review.')}</p>`:''}
+ <div class="actions">${btn('close',say('Cancelar','Cancel'),'outline')}<button class="primary">${t?say('Guardar cambios','Save changes'):tr('Create task')}</button></div></form>`)
+ modal.classList.add('editor')
+ drawFiles()
+ $('#task input').focus()
+}
+function drawFiles(){
+ const t=tasks.find(k=>k.id===+$('#task').dataset.item)
+ const remove=say('Quitar','Remove')
+ $('#files').innerHTML=(t?.assets||[]).filter(a=>!removed.includes(a.id)).map(a=>`<div class="fileRow">${mediaHTML('/asset/'+a.id,a.mime)}${action('removeAsset',a.id,remove,'reply')}</div>`).join('')+
+ draftFiles.map((f,i)=>`<div class="fileRow">${esc(f.name)}${action('dropFile',i,remove,'reply')}</div>`).join('')
+}
+function addFiles(files){
+ const next=[...draftFiles,...files]
+ if(next.length>12||next.reduce((n,f)=>n+f.size,0)>25*1024**2)return notice(say('Máximo 12 archivos y 25 MB en total.','Maximum 12 files and 25 MB total.'))
+ draftFiles=next
+ drawFiles()
+}
+function readMedia(file){
+ return new Promise((ok,fail)=>{
+  const reader=new FileReader()
+  reader.onload=()=>ok(reader.result.split(',')[1])
+  reader.onerror=()=>fail(Error(tr('Cannot read this file.')))
+  reader.readAsDataURL(file)
+ })
+}
+function formatText(kind){
+ const box=$('#task textarea')
+ const [left,right]={heading:['## ',''],bold:['**','**'],italic:['*','*'],list:['- ',''],link:['[','](https://)']}[kind]
+ const start=box.selectionStart
+ const value=box.value.slice(start,box.selectionEnd)||say('texto','text')
+ box.setRangeText(left+value+right)
+ box.focus()
+ box.setSelectionRange(start+left.length,start+left.length+value.length)
+}
+function trashView(){
+ const items=db.trash.filter(k=>k.client===client.id)
+ popup(say('Papelera','Trash'),items.map(t=>`<div class="fileRow"><span>${esc(t.title)}<br><small>${esc(t.area)}</small></span>${action('restore',t.id,say('Restaurar','Restore'),'outline')}</div>`).join('')||`<p>${say('La papelera está vacía.','Trash is empty.')}</p>`)
+}
+function setReply(id){
+ replyTo=thread.notes.find(n=>n.id===id)||null
+ $('#replying').innerHTML=replyTo?`<blockquote>${small('noReply','close',tr('Close'))}${esc(authorName(replyTo))} · ${esc(replyTo.body.slice(0,120)||say('Adjunto','Attachment'))}</blockquote>`:''
+ $('#comment textarea').focus()
+}
+function reviewTargets(id){
+ const result=[], queue=[id]
+ while(queue.length){
+  for(const child of children(queue.pop())){
+   queue.push(child.id)
+   if(!['approved','ready'].includes(child.status))result.push(child)
+  }
+ }
+ return result.sort((a,b)=>a.id-b.id)
+}
+function confirmReviewBatch(task,count){
+ const dialog=document.createElement('dialog')
+ dialog.className='batchReview'
+ dialog.setAttribute('aria-labelledby','batchTitle')
+ dialog.setAttribute('aria-describedby','batchSummary')
+ const amount=count===1?say('1 subtarea','1 subtask'):count+say(' subtareas',' subtasks')
+ dialog.innerHTML=`<h2 id="batchTitle">${say('¿Enviar a revisión?','Send for review?')}</h2>
+ <p id="batchSummary">${say('Se marcarán como listas para revisar','This will mark')} <strong>${esc(task.title)}</strong> ${say('y','and')} <strong>${amount}</strong>${say('.',' as ready for review.')}</p>
+ <p class="muted">${say('Las que ya están listas o aprobadas no cambiarán.','Ready and approved tasks will stay unchanged.')}</p>
+ <div class="actions"><button type="button" class="outline" autofocus>${say('Cancelar','Cancel')}</button>
+ <button type="button" class="readyCTA">${icon('send',16)}${say('Enviar a revisión','Send for review')}</button></div>`
+ document.body.append(dialog)
+ return new Promise(resolve=>{
+  dialog.querySelector('.outline').onclick=()=>dialog.close()
+  dialog.querySelector('.readyCTA').onclick=()=>dialog.close('send')
+  dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='send')}
+  dialog.showModal()
+ })
+}
+async function changeStatus(t,value){
+ const current=active, serial=generation
+ const targets=value==='ready'?reviewTargets(t.id):[]
+ if(targets.length&&(!await confirmReviewBatch(t,targets.length)||serial!==generation))return
+ await api('status',{id:t.id,revision:t.revision,status:value,confirm:targets.map(k=>[k.id,k.revision])})
+ if(serial!==generation)return
+ const detail=modal.open&&modal.classList.contains('quick')||full
+ const form=detail&&$('#comment'), reply=replyTo?.id
+ const opened=[...document.querySelectorAll('.branch[open]')].map(el=>el.dataset.branch)
+ const y=window.scrollY, scroll=modal.scrollTop
+ await load()
+ if(detail&&!full)await details(current.id,thread.page)
+ if(detail){
+  if(form&&$('#comment')){
+   $('#comment').replaceWith(form)
+   replyTo=thread.notes.find(n=>n.id===reply)||null
+  }
+  for(const id of opened)document.querySelector(`[data-branch="${id}"]`)?.setAttribute('open','')
+  modal.scrollTop=scroll
+ }
+ window.scrollTo(0,y)
+ notice(labels()[value])
+}
+async function refreshChat(sent=false){
+ const id=active.id, serial=generation, form=$('#comment'), reply=replyTo?.id
+ const pageNo=sent?1:thread.page
+ const [data,state]=await Promise.all([api('thread',{id,page:pageNo}),api('state',{compact:page!=='Feedback'})])
+ if(serial!==generation||active.id!==id)return
+ db=state
+ tasks=db.tasks.filter(t=>t.client===client.id)
+ active=tasks.find(t=>t.id===id)
+ if(!active)return load()
+ thread=data
+ if(full&&route())history.replaceState(null,'','#/task/'+id+'/'+thread.page)
+ if(!full)render()
+ const el=$('.discussion')
+ if(!el)return
+ const holder=document.createElement('div')
+ holder.innerHTML=discussion(active)
+ if(!sent&&form&&holder.querySelector('#comment'))holder.querySelector('#comment').replaceWith(form)
+ el.replaceWith(holder.firstElementChild)
+ if(!sent&&reply&&$('#comment'))setReply(reply)
+ if(sent){
+  replyTo=null
+  $('.messages').lastElementChild?.scrollIntoView({block:'nearest'})
+ }
+}
+async function refreshDetail(op){
+ const previous=active.id
+ try{
+  await api(op,{id:previous})
+ }catch(e){
+  if(op==='approve'&&e.message==='Approve all subtasks first.'){
+   await load()
+   if(!route())await details(previous)
+   return confirmReview()
+  }
+  throw e
+ }
+ modal.close()
+ await load()
+ notice(op==='ready'?tr('Ready for review'):tr('Task approved'))
+}
+let accessUsers=[],accessClient
+function accountRows(users){
+ return users.map(u=>{
+  const label=!u.configured?say('Sin contraseña','No password'):u.enabled?say('Activo','Active'):say('Suspendido','Suspended')
+  const toggle=u.enabled?say('Quitar acceso','Revoke access'):say('Dar acceso','Grant access')
+  return `<div class="accountRow">
+   <span class="avatar">${esc(u.username[0].toUpperCase())}</span>
+   <div class="accountInfo"><strong>${esc(u.username)}</strong><small class="${u.enabled?'on':''}">${label}</small></div>
+   <div class="accountTools">${action('editAccount',u.id,say('Editar','Edit'),'outline')}
+   ${action('toggleAccount',u.id,toggle,u.enabled?'outline revoke':'outline grant')}</div>
+  </div>`
+ }).join('')
+}
+async function accessPanel(message='',created=null){
+ const target=client.id
+ const users=await api('accounts',{client:target})
+ if(!db?.admin||client.id!==target)return
+ accessClient=target
+ accessUsers=users
+ if(created)return accountForm(users.find(u=>u.username===created.username),created.password)
+ popup(tr('Client access'),`<div class="accountsTop">${avatar(client)}<strong>${esc(client.name)}</strong></div>
+ <div class="line"><h3>${say('Usuarios','Users')} · ${users.length}</h3>
+ ${btn('addAccount',icon('plus',16)+say('Añadir usuario','Add user'),'primary')}</div>
+ ${message?`<p role="status" class="savedAccess">${esc(message)}</p>`:''}
+ ${accountRows(users)}
+ <p class="muted">${say('Cada usuario puede ver, comentar y aprobar únicamente las tareas de este cliente.','Each user can view, comment on and approve only this client’s tasks.')}</p>`)
+ modal.classList.add('accessPanel')
+}
+function accountForm(u=null,generated=''){
+ const pending=u&&!u.configured
+ const title=generated?say('Usuario creado','User created'):u?say('Editar usuario','Edit user'):say('Añadir usuario','Add user')
+ const submit=pending?say('Guardar y dar acceso','Save and grant access'):u?say('Guardar cambios','Save changes'):say('Crear usuario','Create user')
+ const help=generated?tr('Save this password now. It won’t be shown again.'):u?.configured?say('Deja la contraseña en blanco para conservar la actual.','Leave the password blank to keep the current one.'):say('Al guardar, este usuario podrá iniciar sesión.','This user can sign in after saving.')
+ popup(title,`<div class="accountsTop">${avatar(client)}<strong>${esc(client.name)}</strong></div>
+ <form id="account" data-user="${u?.id||0}" autocomplete="off">
+ <label>${tr('Username')}<input name="username" value="${esc(u?.username||'')}" autocomplete="off" required maxlength="64" autocapitalize="none" spellcheck="false" autofocus></label>
+ <label for="accountPass">${u?.configured&&!generated?say('Nueva contraseña','New password'):tr('Password')}</label>
+ <div class="passwordLine"><input id="accountPass" name="password" type="${generated?'text':'password'}" autocomplete="new-password" minlength="12" maxlength="120" ${u?.configured?'':'required'} placeholder="${say('Mínimo 12 caracteres','At least 12 characters')}">
+ ${btn('showPassword',generated?say('Ocultar','Hide'):say('Mostrar','Show'),'outline')}</div>
+ ${btn('generatePassword',tr('Generate new password'),'reply')}
+ <p class="muted">${help}</p>
+ ${u?.configured&&!generated?`<p class="muted">${say('Al cambiar los datos se cerrarán las sesiones de este usuario.','Changing credentials signs this user out on all devices.')} ${u.enabled?'':say('El acceso seguirá suspendido.','Access will remain suspended.')}</p>`:''}
+ <div class="actions">${btn('access',say('Volver','Back'),'outline')}<button class="primary">${submit}</button></div></form>`)
+ if(generated)$('#accountPass').value=generated
+}
+function confirmAccess(u){
+ if(!u.configured)return accountForm(u)
+ const title=u.enabled?say('Quitar acceso','Revoke access'):say('Dar acceso','Grant access')
+ const note=u.enabled?say('Se cerrarán todas sus sesiones y no podrá entrar. Su historial se conservará.','All sessions will end and sign-in will be blocked. History will be kept.'):say('Podrá iniciar sesión de nuevo con su contraseña.','They can sign in again with their password.')
+ popup(title,`<p><strong>${esc(u.username)}</strong> · ${esc(client.name)}</p><p>${note}</p>
+ <div class="actions">${btn('access',say('Cancelar','Cancel'),'outline')}${action('applyAccess',u.id,title,u.enabled?'primary danger':'primary')}</div>`)
+}
+function displayPassword(show){
+ $('#accountPass').type=show?'text':'password'
+ $('[data-act="showPassword"]').textContent=show?say('Ocultar','Hide'):say('Mostrar','Show')
+}
 
-/* Task hierarchy and inline actions */
-a{color:var(--blue);text-decoration:none}
-a:hover{text-decoration:underline}
-.groupTitle,.sectionTitle,.tools,.item,.pager,.childLink,.fileRow,.wideLink,.format{display:flex;align-items:center}
-.groupTitle{background:#fafbfe}
-.groupTitle .area{flex:1;min-width:0;padding:13px 10px 13px 20px}
-.sectionTitle{justify-content:space-between;padding:10px 0 10px 24px}
-.tools{gap:2px;padding-right:14px}
-.tools .square{color:#77869c;display:inline-flex;min-height:31px;align-items:center;border-radius:7px}
-.tools .square:hover,.item:hover .tools .square:hover{background:#e4edff;color:#1851d0}
-.tools .risk:hover,.item:hover .tools .risk:hover{background:#ffe5e5;color:#ba3232}
-.item{border-top:1px solid #edf0f5;padding:7px 0 7px calc(17px + var(--level)*23px);gap:10px;min-height:55px}
-.item:hover{background:#f8faff}
-.item>.square{padding:1px}
-.item>.mark{flex-shrink:0;margin:0 1px}
-.item .pill{flex-shrink:0;margin-right:2%}
-.item .chat{width:53px;gap:6px;flex-shrink:0}
-.taskname{flex:1;justify-content:flex-start;min-width:0;text-align:left;padding:9px 3px;font-weight:450;line-height:1.35}
-.taskname:hover{background:transparent;color:var(--blue)}
-.grip{cursor:grab;color:#9daac0;font-size:19px;letter-spacing:-3px}
-.item .tools{margin-left:3px}
-.feedback{color:inherit;text-decoration:none;overflow-wrap:anywhere}
-.feedback:hover{background:#fafbfe;text-decoration:none}
-.feedback p{max-height:4.5em;overflow:hidden}
-.danger{background:#ba3232}
-.danger:hover{background:#932929}
-dialog.quick{width:min(650px,95vw)}
-dialog.editor{width:min(620px,95vw)}
-dialog::backdrop{background:#17243d55}
-.crumb{color:var(--muted);font-size:13px;overflow-wrap:anywhere;margin:8px 0 12px;line-height:1.5}
-.wideLink{gap:6px;font-size:13px;margin:12px 0 22px}
-.detail-nav{margin-bottom:26px}
-.detail h1{margin-bottom:22px}
-.detail-body>.line{margin:0 0 22px}
-.detail .workspace-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:26px;align-items:start;border-top:1px solid var(--line);padding-top:26px}
-.description,.discussion{min-width:0}
-.description>.line,.discussion>.line{min-height:38px;margin-bottom:12px;flex-wrap:wrap}
-.description .tools{padding:0;gap:6px}
-.discussion{border:1px solid var(--line);border-radius:14px;padding:20px}
-.quick .discussion{margin-top:0;padding:16px}
-.kidTitle{margin:25px 0 12px}
-.childLink,.fileRow{gap:12px;justify-content:space-between;border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere;line-height:1.4}
-.childLink .pill{flex-shrink:0}
-.pager{justify-content:center;gap:12px;color:#627187;font-size:13px}
-.pager button{padding:4px 11px;font-size:18px}
-.discussion>.pager{margin-top:20px}
-.guidance{background:#fff7e7;border:1px solid #f6dbab;border-radius:12px;color:#73460d;padding:16px;margin-bottom:22px;line-height:1.5}
-.guidance p{margin:7px 0}
-.guidance .childLink{border-color:#eed7ad}
-.note .line{margin:0;flex-wrap:wrap;overflow-wrap:anywhere}
-.note blockquote,#replying blockquote,blockquote{margin:9px 0;padding:8px 12px;border-left:3px solid #86a6ed;background:#ebf1ff;overflow-wrap:anywhere;color:#536381}
-#replying button{float:right}
-#comment textarea{margin-top:6px;min-height:84px}
-#comment .upload{margin:9px 0 15px}
-.reply{color:var(--blue);font-size:13px;padding:5px 0;margin-top:8px}
-.md{line-height:1.65;overflow-wrap:anywhere;color:#33415a}
-.md h2,.md h3,.md h4{margin:18px 0 10px;padding:0;border:0}
-.md p{margin:8px 0}
-.md ul,.md ol{padding-left:22px}
-.md code{background:#edf1f8;padding:2px 6px;border-radius:4px}
-#task label{margin:14px 0}
-#task select{font:inherit;background:white;max-width:100%;border:1px solid #d7dfe9;border-radius:8px;padding:10px;color:inherit}
-#placement:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#placement label{margin-top:0;min-width:0}
-#task .line{margin:0 0 9px}
-.editorbox{border:1px solid #d7dfe9;border-radius:10px;overflow:hidden}
-.format{background:#f6f8fc;gap:4px;padding:4px 9px}
-.format small{margin-left:auto}
-.format .square{min-width:30px}
-.format[hidden]{display:none}
-.editorbox textarea{border:0;margin:0;line-height:1.5;vertical-align:top}
-#preview{padding:12px;min-height:140px}
-#dropzone{position:relative;display:flex;gap:8px;align-items:center;justify-content:center;border:1px dashed #abc0e9;padding:16px;border-radius:10px;color:#44629a;background:#f7faff}
-#dropzone input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
-.fileRow img,.fileRow video{width:100px;height:68px}
-.fileRow .reply{margin:0}
-#files:not(:empty){margin-bottom:15px}
-@media(max-width:1120px){
- .detail .workspace-grid{grid-template-columns:1fr}
- .item{gap:6px}
- .tools{padding-right:7px}
- .item .pill{margin-right:0}
-}
-@media(max-width:720px){
- .item{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:3px 6px;padding:9px 6px 9px calc(9px + var(--level)*9px)}
- .item .grip{display:none}
- .item .taskname{grid-column:2/4;padding:5px 0}
- .item .pill{grid-area:2/2;white-space:normal;padding:4px 7px;font-size:11px}
- .item .tools{grid-area:2/3;padding:0}
- .item .chat{grid-area:3/2;width:fit-content}
- .item .square{padding:6px}
- .groupTitle .area{padding:12px 5px 12px 10px;font-size:14px}
- .sectionTitle{padding-left:12px}
- .discussion,.quick .discussion{padding:12px}
- .pager{gap:7px}
- .toolbar{flex-wrap:nowrap}
- .search{min-width:0}
- .detail-nav .outline{padding:8px}
- .detail h1{font-size:25px}
- .detail-body .actions{gap:6px}
- .detail-body .primary,.detail-body .outline{font-size:12px;padding:10px}
- #placement:not([hidden]){grid-template-columns:1fr;gap:0}
-}
+async function click(b){
+ const {act,id,key}=b.dataset
+ const item=tasks?.find(t=>t.id===+id)
+ const user=accessUsers.find(u=>u.id===+id)
+ switch(act){
+ case 'menu':return root.classList.toggle('show')
+ case 'close':return modal.close()
+ case 'logout':resetRoute();await api('logout');return login()
+ case 'refresh':return load()
+ case 'client':resetRoute();reset();root.classList.remove('show');return load(+id)
+ case 'back':case 'Tasks':case 'Feedback':case 'clear':
+  resetRoute();reset();root.classList.remove('show');if(act==='Feedback')page=act;return load()
+ case 'open':await load();return details(+id)
+ case 'fold':if(folds.has(+id))folds.delete(+id);else folds.add(+id);return list()
+ case 'turn':
+  if(full){location.hash='/task/'+active.id+'/'+id;return}
+  return details(active.id,+id)
+ case 'new':return editTask()
+ case 'edit':return editTask(item)
+ case 'sub':return editTask(null,item)
+ case 'trash':return popup(say('¿Mover a la papelera?','Move to trash?'),`<p><strong>${esc(item.title)}</strong></p><p>${say('Se ocultarán esta tarea y sus subtareas. Puedes restaurarlas con todos sus comentarios desde la papelera.','This task and its subtasks will be hidden. You can restore them with their comments from Trash.')}</p>${action('archive',item.id,say('Mover a la papelera','Move to trash'),'primary danger')}`)
+ case 'archive':await api('trash',{id:+id});modal.close();return load()
+ case 'bin':return trashView()
+ case 'restore':await api('restore',{id:+id});await load();return trashView()
+ case 'reply':return setReply(+id)
+ case 'noReply':return setReply(null)
+ case 'dropFile':draftFiles.splice(+id,1);return drawFiles()
+ case 'removeAsset':removed.push(+id);return drawFiles()
+ case 'format':return formatText(b.dataset.format)
+ case 'preview':{
+  const box=$('#task textarea'), preview=$('#preview')
+  preview.hidden=!preview.hidden
+  box.hidden=!preview.hidden
+  $('.format').hidden=!preview.hidden
+  preview.innerHTML=markdown(box.value)||'—'
+  b.textContent=preview.hidden?say('Vista previa','Preview'):say('Escribir','Write')
+  return
+ }
+ case 'markReady':return changeStatus(item,'ready')
+ case 'withdraw':return changeStatus(item,'pending')
+ case 'editNote':{
+  const n=thread.notes.find(x=>x.id===+id)
+  const el=document.querySelector(`[data-note="${id}"]`)
+  if(el.querySelector('.actions')||$('#editNoteForm'))return
+  el.insertAdjacentHTML('beforeend',`<form id="editNoteForm" data-id="${id}"><textarea name="text" maxlength="4000" ${n.mime?'':'required'}>${esc(n.body)}</textarea><div class="actions">${btn('cancelNote',say('Cancelar','Cancel'),'outline')}<button class="primary">${say('Guardar','Save')}</button></div></form>`)
+  $('#editNoteForm textarea').focus();return
+ }
+ case 'cancelNote':return refreshChat()
+ case 'deleteNote':{
+  const el=document.querySelector(`[data-note="${id}"]`)
+  if(el.querySelector('.actions')||$('#editNoteForm'))return
+  el.insertAdjacentHTML('beforeend',`<div class="actions">${say('¿Eliminar mensaje?','Delete message?')}${action('cancelNote',id,say('Cancelar','Cancel'),'outline')}${action('confirmDelete',id,say('Eliminar','Delete'),'primary danger')}</div>`)
+  return
+ }
+ case 'confirmDelete':{
+  const n=thread.notes.find(x=>x.id===+id)
+  await api('deleteNote',{id:active.id,note:n.id,version:n.version})
+  return refreshChat()
+ }
+ case 'approve':return confirmReview()
+ case 'cancelConfirm':$('#guidance').innerHTML='';return
+ case 'confirm':return refreshDetail('approve')
+ case 'reviewQueue':page='Tasks';search='';filter='ready';render();return $('.toolbar').scrollIntoView({block:'start'})
+ case 'filter':filter=key;return render()
+ case 'collapse':search='';{const parents=tasks.filter(t=>children(t.id).length).map(t=>t.id);const all=parents.every(id=>folds.has(id));folds.clear();if(!all)parents.forEach(id=>folds.add(id));return render()}
+ case 'addClient':return popup(tr('Add client'),`<form id="client"><label>${tr("Client name")}<input name="name" maxlength="60" required autofocus></label><p class="muted">${tr("A private client account will be created automatically.")}</p><button class="primary">${tr("Create client")}</button></form>`)
+ case 'access':return accessPanel()
+ case 'addAccount':return accountForm()
+ case 'editAccount':return accountForm(user)
+ case 'showPassword':return displayPassword($('#accountPass').type==='password')
+ case 'generatePassword':{
+  const bytes=crypto.getRandomValues(new Uint8Array(18))
+  $('#accountPass').value=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
+  displayPassword(true)
+  $('#accountPass').select()
+  return
+ }
+ case 'toggleAccount':return confirmAccess(user)
+ case 'applyAccess':
+  await api('access',{client:accessClient,id:user.id,version:user.version,enabled:!user.enabled})
+  return accessPanel(user.enabled?say('Acceso suspendido','Access revoked'):say('Acceso activado','Access granted'))
 
-/* Per-client account management */
-dialog.accessPanel{width:min(580px,95vw)}
-.accountsTop,.accountRow,.accountTools,.passwordLine{display:flex;align-items:center;gap:10px}
-.accountsTop{margin:0 0 20px;overflow-wrap:anywhere;color:#536381}
-.accountRow{border-top:1px solid var(--line);padding:16px 0}
-.accountInfo{flex:1;min-width:0;overflow-wrap:anywhere}
-.accountInfo small{display:block;margin-top:5px}
-.accountInfo small:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#a6afbe;margin-right:6px}
-.accountInfo .on{color:#147955}
-.accountInfo .on:before{background:#1cb27d}
-.accountTools{gap:7px}
-.accountTools .revoke{color:#af3838}
-.accountTools .grant{color:#2058ca}
-.accessPanel .muted,#account .muted{font-size:13px}
-.savedAccess{color:#136348;padding:10px 12px;border-radius:8px;background:#e8f8ef}
-#account label[for]{margin-bottom:7px}
-#account .reply{margin-top:5px}
-@media(max-width:540px){
- .accountRow{flex-wrap:wrap}
- .accountTools{width:100%;padding-left:36px}
- .accessPanel .line{flex-wrap:wrap}
+ }
 }
+async function submit(form,button){
+ const args=Object.fromEntries(new FormData(form))
+ switch(form.id){
+ case 'login':await api('login',args);return load()
+ case 'client':{
+  const result=await api('client',args)
+  resetRoute();reset();await load(null,result.username);return accessPanel('',result)
+ }
+ case 'account':{
+  const user=accessUsers.find(u=>u.id===+form.dataset.user)
+  if(user&&user.username===args.username.trim()&&!args.password)return accessPanel()
+  await api('account',{...args,client:accessClient,id:user?.id,version:user?.version})
+  await load(accessClient)
+  return accessPanel(user?say('Cambios guardados','Changes saved'):say('Usuario creado','User created'))
+ }
+ case 'task':{
+  const id=+form.dataset.item
+  const files=await Promise.all(draftFiles.map(readMedia))
+  const parent=+args.parent||null
+  await api(id?'edit':'task',{...args,area:'General',section:'',client:client.id,parent,id,revision:+form.dataset.revision,files,remove:removed})
+  if(parent){
+   const target=tasks.find(k=>k.id===parent)
+   for(const node of [...lineage(target),target])folds.delete(node.id)
+  }
+  modal.close();filter='all';search='';page='Tasks';await load();return notice(id?say('Cambios guardados','Changes saved'):tr('Task created'))
+ }
+ case 'editNoteForm':{
+  const n=thread.notes.find(x=>x.id===+form.dataset.id)
+  await api('editNote',{id:active.id,note:n.id,text:args.text,version:n.version})
+  return refreshChat()
+ }
+ case 'comment':{
+  const file=form.querySelector('input').files[0]
+  if(file){
+   if(file.size>25*1024**2)throw Error(tr('Maximum file size is 25 MB.'))
+   args.file=await readMedia(file)
+  }
+  const taskId=active.id
+  await api(button?.value||'comment',{...args,id:taskId,reply:replyTo?.id})
+  if(button?.value==='changes'){
+   if(full)history.replaceState(null,'','#/task/'+taskId+'/1')
+   await load()
+   if(!full)await details(taskId)
+   return
+  }
+  return refreshChat(true)
+ }
 
-/* Client portal and recursive task cards */
-.portal{margin-left:0;background:#f7f9fd;min-height:100vh}
-.portal header{background:#fff;height:80px;padding:0 max(5%,calc((100vw - 1200px)/2));gap:12px}
-.client-identity{display:flex;align-items:center;gap:12px;min-width:0}
-.monogram{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#295ce9,#6b51d8);color:white;font-size:17px;font-weight:700;box-shadow:0 4px 12px #3856d430}
-.client-identity strong,.client-identity small{display:block}
-.client-identity strong{font-size:17px;font-weight:700}
-.client-identity small{margin-top:3px}
-.portal .content{max-width:1100px;width:90%;margin-top:38px}
-.portal .banner{background-color:#e7efff;border:1px solid #d5e3fc}
-.portal .metric{width:28%}
-.treeGroup{background:white;border:1px solid var(--line);border-radius:14px;margin:12px 0;overflow:hidden;box-shadow:0 2px 6px #23355b08}
-.treeGroup .item{border-radius:0;margin-left:min(calc(var(--level)*24px),18%);padding-left:14px;position:relative}
-.treeGroup .item[style*="--level:"]:not([style="--level:0"]):before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid #dbe5f6}
-.treeGroup .item:hover{background:#f6f9ff}
-.approveAction{background:#087957;color:#fff;padding:11px 17px;font-weight:650;box-shadow:0 2px 7px #08795735}
-.approveAction:hover{background:#056247}
-dialog.quick{width:min(1060px,96vw);max-width:96vw;max-height:92vh}
-dialog.quick .workspace-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:start}
-.drop-before{box-shadow:inset 0 3px #3568ee!important;background:#eaf1ff!important}
-.drop-after{box-shadow:inset 0 -3px #3568ee!important;background:#eaf1ff!important}
-.dragging{opacity:.45}
-.treeGroup .item{transition:background .16s,box-shadow .16s,transform .2s}
-@media(max-width:700px){dialog.quick .workspace-grid{grid-template-columns:1fr}.portal header{padding:0 4%}.portal .content{width:94%}.portal .metric{min-width:0;width:45%}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+ }
+}
+async function run(b,fn){
+ if(b)b.disabled=true
+ try{await fn()}catch(e){notice(e.message)}finally{if(b)b.disabled=false}
+}
+document.onclick=e=>{
+ const b=e.target.closest('[data-act]')
+ if(b&&b.tagName!=='SELECT')run(b,()=>click(b))
+}
+document.onsubmit=e=>{e.preventDefault();run(e.submitter,()=>submit(e.target,e.submitter))}
+document.oninput=({target:t})=>{
+ if(t.type==='search'){search=t.value;list()}
+ if(t.type==='file'&&t.closest('#dropzone')){addFiles(t.files);t.value='';return}
+ if(t.type==='file')$('.upload span').textContent=t.files[0]?.name||tr('Attach image or video · 25 MB')
+}
+modal.onclose=()=>{if(!modal.open)modal.replaceChildren()}
+globalThis.onhashchange=()=>{
+ if(!db)return
+ modal.close()
+ full=false
+ setLocale()
+ run(null,()=>load())
+}
+async function init(){
+ const password=location.hash.slice(1)
+ if(password&&!route()){
+  history.replaceState(null,'','/')
+  await api('login',{username:'admin',password})
+ }
+ await load()
+}
+init().catch(e=>{login();if(e.message!=='Sign in to continue.')notice(e.message)})
 
-.portalNav{display:flex;gap:4px;padding:4px;background:#e9eef8;border-radius:12px}
-.portalNav button{padding:9px 13px;color:#516179}
-.portalNav .selected{background:white;color:#214cbd;box-shadow:0 1px 5px #25396b17}
-.treeGroup .item:first-child{border-top:none}
-.treeGroup .item:first-child .taskname{font-weight:650}
-.taskname small,.childLink small{display:block;color:#637590;font-size:12px;margin:3px 0}
-.client-identity div{min-width:0}
-.client-identity strong,.client-identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.monogram{flex:none}
-@media(max-width:760px){
- .portal .toolbar{flex-wrap:wrap}
- .portal .search{order:3;flex:1 0 100%;width:100%}
- .portal header{gap:4px}
- .portal .heading{flex-wrap:wrap}
- .portal .heading h1{font-size:23px}
- .portal .heading button{font-size:12px;padding:10px}
- .treeGroup .item{margin-left:min(calc(var(--level)*10px),12%);padding-left:7px}
- .client-identity small{display:none}
- .client-identity{gap:7px}
- .monogram{width:32px;height:32px;border-radius:10px;font-size:14px}
- .client-identity strong{font-size:14px}
- dialog.quick .workspace-grid{grid-template-columns:minmax(0,1fr)}
-}
-
-/* Contain the last content margin, including short pages and elastic scrolling. */
-:root{color-scheme:light}
-html:has(.portal),body:has(.portal){background:#f7f9fd}
-.portal{display:flow-root;min-height:100dvh}
-.portal .content{margin-bottom:0;padding-bottom:calc(44px + env(safe-area-inset-bottom))}
-input,textarea,select,.search{background-color:#fff;color:#223048}
-.search input[type=search]{-webkit-appearance:none;appearance:none;background:transparent;box-shadow:none;border-radius:0}
-.search input::-webkit-search-decoration{-webkit-appearance:none}
-.search:focus-within{box-shadow:0 0 0 3px #285dea18}
-.taskname{flex-wrap:wrap;gap:6px 12px}
-.childMetrics,.childMetrics>span,.reviewBar,.branchMeta{display:inline-flex;align-items:center;gap:6px}
-.childMetrics{flex-wrap:wrap;font-size:11px;font-weight:600;line-height:1.45;letter-spacing:0}
-.childMetrics>span{gap:4px;padding:3px 7px;border-radius:6px;background:#dff7ec;color:#066747;white-space:nowrap}
-.childMetrics>span+span{background:#e8efff;color:#2857b8;font-weight:500}
-.reviewBar{gap:8px;flex-shrink:0}
-.reviewBar .pill{position:relative;cursor:pointer;margin:0;white-space:nowrap}
-.reviewBar select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.reviewBar label:hover,.reviewBar label:focus-within{box-shadow:0 0 0 2px #a4bef7}
-.readyCTA,.withdraw{gap:8px;min-height:34px;padding:8px 12px;font-size:13px;font-weight:650}
-.readyCTA{background:var(--blue);color:white;box-shadow:0 2px 3px #285dea22}
-.readyCTA:hover{background:#184cd5}
-.item .readyCTA,.branchRow .readyCTA{background:#e9f1ff;color:#225bc7;box-shadow:inset 0 0 0 1px #d5e4ff}
-.item .readyCTA:hover,.branchRow .readyCTA:hover,.readyCTA:focus-visible{background:var(--blue);color:white}
-.withdraw{color:#40547a;background:#edf2fc}
-.withdraw:hover{background:#dce7ff}
-.item .reviewBar button span,.branchRow .reviewBar button span{display:none}
-.item .reviewBar button,.branchRow .reviewBar button{padding:7px;min-width:32px;min-height:32px}
-.detail-body>.line .reviewBar{flex-wrap:wrap}
-.detail-body>.line .readyCTA{padding:12px 18px;font-size:14px}
-.kidTitle{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.detailTree{margin-top:14px}
-.branch summary,.branchRow{display:flex;align-items:center;gap:8px;min-width:0}
-.branch summary{list-style:none;cursor:pointer}
-.branch summary::-webkit-details-marker{display:none}
-.branch summary>svg{transition:transform .15s;color:#51658b}
-.branch[open]>summary>svg{transform:rotate(90deg)}
-.branch>div{margin-left:7px;border-left:1px solid #d5deef;padding-left:12px}
-.branchRow{flex:1;padding:10px 0;flex-wrap:wrap;border-top:1px solid var(--line)}
-.branchRow .childLink{border:0;padding:0;flex:1 1 125px;min-width:0;color:#25385a;font-weight:550;flex-wrap:wrap;gap:6px}
-.branchRow .childLink:hover{color:var(--blue)}
-.branchRow .childMetrics{display:flex;margin-top:5px}
-.branchMeta{font-weight:400;font-size:12px;color:#60718a}
-.discussion{background:white}
-.messages{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:16px 0}
-.messages .note{justify-self:start;margin:0;max-width:96%;min-width:min(235px,100%);background:#f3f5f9;border:1px solid #e6eaf2;border-radius:4px 14px 14px;padding:12px 14px}
-.messages .mine{justify-self:end;background:#f1eeff;border-color:#e6dcff;border-radius:14px 4px 14px 14px}
-.messages .note p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.noteActions{display:flex;gap:12px;flex-wrap:wrap}
-.noteActions .reply{font-size:12px;gap:4px;color:#495c82}
-.noteActions .reply:hover{color:var(--blue);text-decoration:underline;background:none}
-.noteActions [data-act=deleteNote]:hover{color:#ac2929}
-.messages .note blockquote,#replying blockquote{background:#ffffffbf;border-color:#7950d8;border-radius:0 7px 7px 0;line-height:1.5;font-size:13px}
-#comment{border-top:1px solid var(--line);padding-top:12px}
-#comment textarea:focus{outline:2px solid #9777e5;outline-offset:1px}
-@media(max-width:720px){
- .item .reviewBar{grid-area:2/2;flex-wrap:wrap}
- .item:has(.reviewBar) .tools{grid-area:3/3}
- .item:has(.reviewBar) .reviewBar{grid-column:2/4}
- .item .reviewBar .pill{padding:6px 8px}
- .branch>div{padding-left:6px;margin-left:3px}
- .branchRow .reviewBar{flex-wrap:wrap;max-width:100%}
- .discussion .pager{flex-wrap:wrap}
- .messages .note{max-width:100%}
-}
-@media(max-width:760px){
- .reviewBar{flex-wrap:wrap;min-width:0;max-width:100%}
- .detail-body>.line .reviewBar{flex:1}
- .detail .workspace-grid{grid-template-columns:minmax(0,1fr)}
- .branchRow .reviewBar .pill{white-space:normal}
- .branch>div{margin-left:0;padding-left:clamp(0px,calc(100% - 230px),7px)}
-}
+.batchReview p{margin:16px 0;line-height:1.55;overflow-wrap:anywhere}
+.batchReview .actions{margin-top:22px;flex-wrap:wrap}
+.batchReview .readyCTA{padding:11px 16px}

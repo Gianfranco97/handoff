@@ -105,3 +105,8 @@ test('owner identity appears on messages and quotes without renaming clients',()
  assert.match(workspace('noteHTML({author:"Owner",is_owner:0,body:"Hi",stamp:1})'),/>Owner</)
  assert.match(mount().html,/>Gianfranco</)
 })
+test('review counts descendants across ready branches, excluding ready and approved tasks',()=>{
+ const ids=workspace(`tasks=[{id:1},{id:4,parent:1,status:'changes'},{id:2,parent:1,status:'ready'},{id:3,parent:2,status:'pending'},{id:5,parent:1,status:'approved'}];reviewTargets(1).map(t=>t.id).join(',')`)
+ assert.equal(ids,'3,4')
+ assert.equal(workspace("tasks=[{id:1},{id:2,parent:1,status:'ready'},{id:3,parent:1,status:'approved'}];reviewTargets(1).length+reviewTargets(2).length"),0)
+})
