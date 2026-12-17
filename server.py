@@ -7,6 +7,9 @@ import secrets
 import sqlite3
 import time
 import webbrowser
+from urllib.parse import urlsplit
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.exceptions import InvalidTag
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -148,6 +151,11 @@ def upgrade(db):
         id INTEGER PRIMARY KEY AUTOINCREMENT, task INTEGER, mime TEXT, media BLOB)''')
     db.execute('CREATE INDEX IF NOT EXISTS note_task ON notes(task,id)')
     db.execute('CREATE INDEX IF NOT EXISTS task_parent ON tasks(parent)')
+    db.execute("""CREATE TABLE IF NOT EXISTS resources(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, client INTEGER NOT NULL,
+        kind TEXT NOT NULL, title TEXT NOT NULL, url TEXT, username TEXT,
+        body TEXT, secret BLOB, version INTEGER NOT NULL DEFAULT 0)""")
+    db.execute('CREATE INDEX IF NOT EXISTS resource_client ON resources(client,id)')
     # Legacy client names cannot identify an individual account. Only an
     # unambiguous legacy Owner message can safely be assigned to the owner.
     if legacy_notes:
@@ -208,6 +216,109 @@ def change_note(db,d,task,actor):
             raise Problem(400,'Write a comment or attach a file.')
         db.execute('UPDATE notes SET body=?,edited=?,version=version+1 WHERE id=?',
                    (body,int(time.time()),note['id']))
+
+def resource_key(db,create=False):
+    database=db.execute('PRAGMA database_list').fetchone()[2]
+    path=Path(database).with_name('resources.key')
+    try:
+        if create and not db.execute('SELECT 1 FROM resources WHERE secret IS NOT NULL LIMIT 1').fetchone():
+            try:
+                fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+            except FileExistsError:
+                pass
+            else:
+                with os.fdopen(fd,'wb') as f:
+                    f.write(AESGCM.generate_key(bit_length=256))
+                    f.flush()
+                    os.fsync(f.fileno())
+        fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0))
+        with os.fdopen(fd,'rb') as f:
+            if os.fstat(f.fileno()).st_mode & 0o077:
+                raise OSError('Unsafe key permissions')
+            key=f.read(33)
+        if len(key)!=32:
+            raise OSError('Invalid key')
+        return key
+    except OSError:
+        raise Problem(503,'Resource secrets are unavailable.') from None
+
+def resource_url(d,required):
+    url=field(d,'url',required,2048)
+    if not url:
+        return ''
+    try:
+        parts=urlsplit(url)
+        valid=(parts.scheme.lower() in ('http','https') and parts.hostname and
+               parts.username is None and parts.password is None and
+               not any(c.isspace() or ord(c)<32 for c in url))
+        parts.port
+    except ValueError:
+        valid=False
+    if not valid:
+        raise Problem(400,'Enter a valid HTTP or HTTPS URL.')
+    return url
+
+def resource_action(db,d,uid):
+    op=d['op']
+    if uid and op not in ('resources','revealResource'):
+        raise Problem(403,'Not allowed.')
+    client=uid or d.get('client')
+    if type(client) is not int or not db.execute('SELECT 1 FROM clients WHERE id=?',(client,)).fetchone():
+        raise Problem(404,'Client not found.')
+    if uid and op=='revealResource' and d.get('client',uid)!=uid:
+        raise Problem(404,'Resource not found.')
+    if op=='resources':
+        return [dict(r) for r in db.execute("""SELECT id,kind,title,url,username,body,version
+            FROM resources WHERE client=? ORDER BY id""",(client,))]
+    key=d.get('id')
+    old=None
+    if key is not None:
+        if type(key) is not int:
+            raise Problem(400,'Invalid input.')
+        old=db.execute('SELECT * FROM resources WHERE client=? AND id=?',(client,key)).fetchone()
+        if not old:
+            raise Problem(404,'Resource not found.')
+        if type(d.get('version')) is not int or d['version']!=old['version']:
+            raise Problem(409,'This resource has changed. Refresh and try again.')
+    elif op!='resource':
+        raise Problem(404,'Resource not found.')
+    if op=='removeResource':
+        db.execute('DELETE FROM resources WHERE id=? AND client=?',(key,client))
+        return
+    def aad(item):
+        return f'resource:{client}:{item}'.encode()
+    if op=='revealResource':
+        if old['kind']!='access' or not old['secret']:
+            raise Problem(404,'Resource not found.')
+        blob=old['secret']
+        try:
+            password=AESGCM(resource_key(db)).decrypt(blob[:12],blob[12:],aad(key)).decode()
+        except (InvalidTag,ValueError,UnicodeError):
+            raise Problem(503,'Resource secrets are unavailable.') from None
+        return dict(password=password)
+    kind=d.get('kind')
+    if kind not in ('link','access','note') or (old and kind!=old['kind']):
+        raise Problem(400,'Invalid resource kind.')
+    title=field(d,'title')
+    url=resource_url(d,kind=='link') if kind in ('link','access') else ''
+    username=field(d,'username',True,240) if kind=='access' else ''
+    body=field(d,'body',True,8000) if kind=='note' else ''
+    password=d.get('password','')
+    if kind=='access' and (not isinstance(password,str) or len(password)>1024 or (not old and not password)):
+        raise Problem(400,'Enter a valid password.')
+    values=(kind,title,url,username,body)
+    if old:
+        db.execute("""UPDATE resources SET kind=?,title=?,url=?,username=?,body=?,
+            version=version+1 WHERE id=? AND client=?""",(*values,key,client))
+    else:
+        key=db.execute("""INSERT INTO resources(kind,title,url,username,body,client)
+            VALUES(?,?,?,?,?,?)""",(*values,client)).lastrowid
+    if kind=='access' and password:
+        cipher=AESGCM(resource_key(db,create=True))
+        nonce=secrets.token_bytes(12)
+        blob=nonce+cipher.encrypt(nonce,password.encode(),aad(key))
+        db.execute('UPDATE resources SET secret=? WHERE id=?',(blob,key))
+    return dict(id=key)
 
 def subtree(db, root):
     return [r[0] for r in db.execute("""WITH RECURSIVE tree(id) AS (
@@ -407,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(result,tuple):
                 self.send(200,*result)
             else:
-                self.send(200,result or {})
+                self.send(200,{} if result is None else result)
         except Problem as e:
             self.send(e.args[0],dict(error=e.args[1]))
         except sqlite3.IntegrityError:
@@ -459,6 +570,8 @@ class Handler(BaseHTTPRequestHandler):
             if uid:
                 raise Problem(403,'Not allowed.')
             return account_action(db,d)
+        if op in ('resources','resource','removeResource','revealResource'):
+            return resource_action(db,d,uid)
         if op=='state':
             result=state(db,uid,d.get('compact',False))
             if uid:

@@ -4,6 +4,55 @@ from pathlib import Path
 import server
 
 class Delivery(unittest.TestCase):
+    def test_resource_key_missing_and_ciphertext_binding_fail_closed(self):
+        import sqlite3
+        from contextlib import closing
+        first=self.call('admin','resource',client=1,kind='access',title='One',
+                        username='one',password='secret one')['id']
+        second=self.call('admin','resource',client=1,kind='access',title='Two',
+                         username='two',password='secret two')['id']
+        self.reviewer()
+        with closing(sqlite3.connect(self.s.db)) as db, db:
+            db.execute('UPDATE resources SET secret=(SELECT secret FROM resources WHERE id=?) WHERE id=?',
+                       (first,second))
+        self.call('R','revealResource',503,client=1,id=second,version=0)
+        key=self.s.db.with_name('resources.key')
+        self.assertEqual(key.stat().st_mode & 0o077,0)
+        key.unlink()
+        self.call('R','revealResource',503,client=1,id=first,version=0)
+        self.call('admin','resource',503,client=1,kind='access',title='Three',
+                  username='three',password='secret three')
+        self.assertFalse(key.exists())
+
+    def test_resources_scoped_and_validated(self):
+        self.reviewer()
+        self.client('Other')
+        link=self.call('admin','resource',client=1,kind='link',title='Project',url='https://example.com')
+        self.call('admin','resource',400,client=1,kind='link',title='Bad',url='javascript:alert(1)')
+        note=self.call('admin','resource',client=1,kind='note',title='Guide',body='Line 1\nLine 2')
+        self.assertEqual(len(self.call('R','resources',client=2)),2)
+        self.assertEqual(self.call('Other','resources'),[])
+        self.call('R','resource',403,client=1,kind='note',title='Bad',body='Bad')
+        self.call('Other','removeResource',403,client=1,id=link['id'],version=0)
+        self.call('admin','removeResource',409,client=1,id=note['id'],version=999)
+
+    def test_resource_password_is_encrypted_and_revealed_on_demand(self):
+        self.reviewer()
+        secret='  private password  '
+        resource=self.call('admin','resource',client=1,kind='access',title='Hosting',
+                           username='user',password=secret)
+        listing=self.call('R','resources')
+        self.assertNotIn(secret,str(listing))
+        self.assertNotIn(secret.encode(),self.s.db.read_bytes())
+        self.assertEqual(self.call('R','revealResource',client=1,id=resource['id'],
+                                   version=listing[0]['version'])['password'],secret)
+        self.call('admin','resource',client=1,id=resource['id'],version=listing[0]['version'],
+                  kind='access',title='Updated',username='user',password='')
+        updated=self.call('R','resources')[0]
+        self.assertEqual(self.call('R','revealResource',client=1,id=updated['id'],
+                                   version=updated['version'])['password'],secret)
+        self.call('R','revealResource',409,client=1,id=updated['id'],version=0)
+
     def test_owner_cannot_edit_client_message(self):
         self.reviewer()
         self.call("R", "comment", id=1, text="Client message")
