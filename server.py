@@ -133,10 +133,12 @@ def field(data, key, required=True, size=120):
 
 def upgrade(db):
     # All additions preserve the IDs used by existing sessions, links and feedback.
+    legacy_notes='owner_id' not in {r[1] for r in db.execute('PRAGMA table_info(notes)')}
     for table, columns in {
         'tasks': {'parent':'INTEGER','description':"TEXT DEFAULT ''",'archived':'INTEGER',
                   'position':'INTEGER DEFAULT 0','revision':'INTEGER DEFAULT 0'},
-        'notes': {'reply':'INTEGER'}
+        'notes': {'reply':'INTEGER','owner_id':'INTEGER','edited':'INTEGER',
+                  'version':'INTEGER NOT NULL DEFAULT 0','deleted':'INTEGER NOT NULL DEFAULT 0'}
     }.items():
         existing={r[1] for r in db.execute('PRAGMA table_info('+table+')')}
         for name,kind in columns.items():
@@ -146,35 +148,66 @@ def upgrade(db):
         id INTEGER PRIMARY KEY AUTOINCREMENT, task INTEGER, mime TEXT, media BLOB)''')
     db.execute('CREATE INDEX IF NOT EXISTS note_task ON notes(task,id)')
     db.execute('CREATE INDEX IF NOT EXISTS task_parent ON tasks(parent)')
+    # Legacy client names cannot identify an individual account. Only an
+    # unambiguous legacy Owner message can safely be assigned to the owner.
+    if legacy_notes:
+        db.execute("""UPDATE notes SET owner_id=0 WHERE owner_id IS NULL AND author='Owner'
+        AND EXISTS (SELECT 1 FROM tasks t JOIN clients c ON c.id=t.client
+                    WHERE t.id=notes.task AND c.name != 'Owner' COLLATE NOCASE)""")
 
 def state(db, uid, compact=False):
     clients = [dict(c) for c in db.execute(
         'SELECT id,name,username FROM clients WHERE ?=0 OR id=? ORDER BY id',(uid,uid))]
     tasks = {t['id']:dict(t,notes=[],assets=[]) for t in db.execute(
-        """SELECT t.*, (SELECT count(*) FROM notes WHERE task=t.id) AS count
+        """SELECT t.*, (SELECT count(*) FROM notes WHERE task=t.id AND deleted=0) AS count
         FROM tasks t WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY position,id""",(uid,uid))}
     for a in db.execute('''SELECT a.id,task,mime FROM assets a JOIN tasks t ON t.id=a.task
              WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY a.id''',(uid,uid)):
         tasks[a['task']]['assets'].append(dict(a))
     if not compact:
-        for n in db.execute("""SELECT n.id,task,author,body,stamp,kind,mime,reply FROM notes n
-                JOIN tasks t ON n.task=t.id WHERE archived IS NULL AND (?=0 OR client=?) ORDER BY n.id""",(uid,uid)):
+        for n in db.execute("""SELECT n.id,task,author,body,stamp,kind,mime,reply,edited,version FROM notes n
+                JOIN tasks t ON n.task=t.id WHERE archived IS NULL AND n.deleted=0 AND (?=0 OR client=?) ORDER BY n.id""",(uid,uid)):
             tasks[n['task']]['notes'].append(dict(n))
     trash=[] if uid else [dict(t) for t in db.execute(
         'SELECT id,client,title,parent,area FROM tasks WHERE archived=id ORDER BY id DESC')]
     return dict(admin=uid==0, clients=clients, tasks=list(tasks.values()),trash=trash)
 
-def comments(db, task, page):
+def comments(db, task, page, actor):
     if type(page) is not int or page < 1:
         raise Problem(400,'Invalid input.')
-    total=db.execute('SELECT count(*) FROM notes WHERE task=?',(task,)).fetchone()[0]
+    total=db.execute('SELECT count(*) FROM notes WHERE task=? AND deleted=0',(task,)).fetchone()[0]
     pages=max(1,(total+9)//10)
     page=min(page,pages)
     rows=db.execute("""SELECT n.id,n.author,n.body,n.stamp,n.kind,n.mime,n.reply,
+        n.owner_id=? AS mine,n.edited,n.version,
         substr(p.body,1,160) AS quote,p.author AS quoted_author
-        FROM notes n LEFT JOIN notes p ON n.reply=p.id AND p.task=n.task
-        WHERE n.task=? ORDER BY n.id DESC LIMIT 10 OFFSET ?""",(task,(page-1)*10))
-    return dict(notes=[dict(n) for n in rows],page=page,pages=pages,total=total)
+        FROM notes n LEFT JOIN notes p ON n.reply=p.id AND p.task=n.task AND p.deleted=0
+        WHERE n.task=? AND n.deleted=0 ORDER BY n.id DESC LIMIT 10 OFFSET ?""",(actor,task,(page-1)*10))
+    notes=[dict(n) for n in rows]
+    for note in notes:
+        note['mine']=bool(note['mine'])
+    return dict(notes=notes,page=page,pages=pages,total=total)
+
+def change_note(db,d,task,actor):
+    note=db.execute('SELECT * FROM notes WHERE id=? AND task=? AND deleted=0',
+                    (d.get('note'),task)).fetchone()
+    if not note:
+        raise Problem(404,'Message not found.')
+    if note['owner_id'] is None or note['owner_id']!=actor:
+        raise Problem(403,'Not allowed.')
+    if type(d.get('version')) is not int or d['version']!=note['version']:
+        raise Problem(409,'This message has changed. Refresh and try again.')
+    if d['op']=='deleteNote':
+        # Retain the ID as a tombstone so replies and file URLs cannot be
+        # accidentally rebound to a future message.
+        db.execute("""UPDATE notes SET deleted=1,body='',mime=NULL,media=NULL,
+            version=version+1 WHERE id=?""",(note['id'],))
+    else:
+        body=field(d,'text',False,4000)
+        if not body and not note['mime']:
+            raise Problem(400,'Write a comment or attach a file.')
+        db.execute('UPDATE notes SET body=?,edited=?,version=version+1 WHERE id=?',
+                   (body,int(time.time()),note['id']))
 
 def subtree(db, root):
     return [r[0] for r in db.execute("""WITH RECURSIVE tree(id) AS (
@@ -419,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
                 result['clients'][0]['username']=run(
                     'SELECT username FROM accounts WHERE id=?',(row['account'],)).fetchone()[0]
             return result
-        if (uid and op in ['client','reset','task','ready','edit','trash','restore','rename','move']) or (not uid and op in ['approve','changes']):
+        if (uid and op in ['client','reset','task','ready','status','edit','trash','restore','rename','move']) or (not uid and op in ['approve','changes']):
             raise Problem(403,'Not allowed.')
         if op=='client':
             name=field(d,'name',size=60)
@@ -460,8 +493,22 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(404,'Task not found.')
         if op in ('edit','trash','rename','move'):
             return manage(db,d,task)
+        if op=='status':
+            status=d.get('status')
+            if status not in ('pending','ready','changes'):
+                raise Problem(400,'Invalid status.')
+            if type(d.get('revision')) is not int or d['revision']!=task['revision']:
+                raise Problem(409,'This task has changed. Refresh and try again.')
+            if status==task['status']:
+                raise Problem(409,'This task has changed. Refresh and try again.')
+            run('UPDATE tasks SET status=?,revision=revision+1 WHERE id=?',(status,task['id']))
+            if task['status']=='approved':
+                reopen(db,task['parent'])
+            return
+        if op in ('editNote','deleteNote'):
+            return change_note(db,d,task['id'],row['account'] if uid else 0)
         if op=='thread':
-            return comments(db,task['id'],d.get('page',1))
+            return comments(db,task['id'],d.get('page',1),row['account'] if uid else 0)
         if op=='approve' and run("""SELECT 1 FROM tasks WHERE parent=? AND archived IS NULL
                                    AND status!='approved' LIMIT 1""",(task['id'],)).fetchone():
             raise Problem(409,'Approve all subtasks first.')
@@ -478,10 +525,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400,'Write a comment or attach a file.')
             author='Owner' if not uid else run('SELECT name FROM clients WHERE id=?',(uid,)).fetchone()[0]
             reply=d.get('reply')
-            if reply is not None and not run('SELECT 1 FROM notes WHERE id=? AND task=?',(reply,task['id'])).fetchone():
+            if reply is not None and not run('SELECT 1 FROM notes WHERE id=? AND task=? AND deleted=0',(reply,task['id'])).fetchone():
                 raise Problem(400,'Invalid reply.')
-            run('INSERT INTO notes(task,author,body,stamp,kind,mime,media,reply) VALUES(?,?,?,?,?,?,?,?)',
-                (task['id'],author,body,int(now),op,mime,blob,reply))
+            run('INSERT INTO notes(task,author,body,stamp,kind,mime,media,reply,owner_id) VALUES(?,?,?,?,?,?,?,?,?)',
+                (task['id'],author,body,int(now),op,mime,blob,reply,row['account'] if uid else 0))
         if op!='comment':
             run('UPDATE tasks SET revision=revision+1,status=? WHERE id=?',('approved' if op=='approve' else op,task['id']))
 

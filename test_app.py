@@ -4,6 +4,68 @@ from pathlib import Path
 import server
 
 class Delivery(unittest.TestCase):
+    def test_owner_cannot_edit_client_message(self):
+        self.reviewer()
+        self.call("R", "comment", id=1, text="Client message")
+        note = self.call("R", "thread", id=1)["notes"][0]
+        before = self.s.db.read_bytes()
+        self.call("admin", "editNote", 403, id=1,
+                  note=note["id"], version=note["version"], text="Changed")
+        self.assertEqual(self.s.db.read_bytes(), before)
+
+    def test_note_accounts_are_distinct_and_edits_do_not_reopen(self):
+        self.reviewer()
+        self.call('admin','account',client=1,username='second',password='A strong password!')
+        self.call('second','login',username='second',password='A strong password!')
+        self.call('R','comment',id=1,text='First')
+        note=self.call('R','thread',id=1)['notes'][0]
+        self.assertFalse(self.call('second','thread',id=1)['notes'][0]['mine'])
+        self.call('second','editNote',403,id=1,note=note['id'],text='No',version=note['version'])
+        self.call('admin','ready',id=1)
+        self.call('R','approve',id=1)
+        self.call('R','editNote',id=1,note=note['id'],text='Corrected',version=note['version'])
+        self.assertEqual(next(t['status'] for t in self.call('R','state')['tasks'] if t['id']==1),'approved')
+
+    def test_owner_status_reopens_ancestors_and_checks_revision(self):
+        self.reviewer()
+        child=self.call('admin','task',client=1,parent=1,title='Child')['id']
+        self.call('admin','ready',id=child)
+        self.call('R','approve',id=child)
+        self.call('admin','ready',id=1)
+        self.call('R','approve',id=1)
+        tasks=self.call('admin','state')['tasks']
+        revision=next(t['revision'] for t in tasks if t['id']==child)
+        self.call('R','status',403,id=child,revision=revision,status='pending')
+        self.call('admin','status',409,id=child,revision=revision-1,status='pending')
+        self.call('admin','status',400,id=child,revision=revision,status='approved')
+        self.call('admin','status',id=child,revision=revision,status='changes')
+        tasks=self.call('admin','state')['tasks']
+        self.assertEqual(next(t['status'] for t in tasks if t['id']==1),'pending')
+        self.assertEqual(next(t['status'] for t in tasks if t['id']==child),'changes')
+
+    def test_note_ownership_edit_delete_and_reply_tombstone(self):
+        self.reviewer()
+        self.client('Other')
+        image=base64.b64encode(b'GIF89a1234567').decode()
+        self.call('R','comment',id=1,text='Original',file=image)
+        note=self.call('R','thread',id=1)['notes'][0]
+        self.assertTrue(note['mine'])
+        self.call('admin','editNote',403,id=1,note=note['id'],text='No',version=note['version'])
+        self.call('Other','deleteNote',404,id=1,note=note['id'],version=note['version'])
+        self.call('admin','comment',id=1,text='Reply',reply=note['id'])
+        self.call('R','editNote',id=1,note=note['id'],text='Edited',version=note['version'])
+        edited=self.call('R','thread',id=1)['notes'][1]
+        self.assertIsNotNone(edited['edited'])
+        self.assertEqual(self.call('R','/file/'+str(note['id'])),b'GIF89a1234567')
+        self.call('R','deleteNote',409,id=1,note=note['id'],version=note['version'])
+        self.call('R','deleteNote',id=1,note=note['id'],version=edited['version'])
+        remaining=self.call('R','thread',id=1)['notes']
+        self.assertEqual(len(remaining),1)
+        self.assertIsNone(remaining[0]['quoted_author'])
+        self.call('R','/file/'+str(note['id']),404)
+        self.call('R','comment',id=1,text='New')
+        self.assertNotEqual(self.call('R','thread',id=1)['notes'][0]['id'],note['id'])
+
     def test_deep_tree_feedback_stays_on_selected_node(self):
         self.reviewer()
         ids = []
