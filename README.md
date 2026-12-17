@@ -1,5 +1,11 @@
 # Handoff
-Double-click Start.command on macOS, or run python3 -B server.py with Python 3.10+ and SQLite.
+Local setup (Python 3.10+ and SQLite):
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install --only-binary=:all: -r requirements.txt
+```
+Double-click Start.command on macOS, or run python3 -B server.py in the activated environment.
 Keep the terminal open. Stop with Ctrl+C before restarting. The owner opens automatically.
 If already running, use the original terminal. Use admin and the password printed there to sign back in.
 Passwords for the owner change on restart; existing sessions remain valid for up to 12 hours unless signed out.
@@ -17,6 +23,11 @@ For remote use, provide production hosting with HTTPS, a production server, pers
 upload validation and resource limits, and replace local owner launch authentication.
 Data including media lives in private/handoff.sqlite3. Back up the private folder while stopped.
 Tests: python3 -B -m unittest -v (isolated temporary databases).
+
+## Client resources
+Select the client and open Resources to share project links, external service credentials and notes. All active accounts of that client can read these resources, including passwords. Only the owner can add, edit or remove entries. This does not change sign-in credentials for Handoff. Put passwords only in the dedicated password field, never in URLs or notes. Removing a resource does not invalidate copies; rotate the password at the external service when withdrawing access.
+
+Resource passwords use authenticated encryption. Keep the generated resources.key file on the persistent data volume, outside the database and app image. Protect the volume: anyone with both the database and the file can decrypt the passwords. Back up the key separately in protected storage and restore it alongside the matching database.
 
 ## Language
 Spanish is the default. Choose English or Español on the sign-in page or dashboard.

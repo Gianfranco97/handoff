@@ -377,3 +377,36 @@ input,textarea,select,.search{background-color:#fff;color:#223048}
 .batchReview p{margin:16px 0;line-height:1.55;overflow-wrap:anywhere}
 .batchReview .actions{margin-top:22px;flex-wrap:wrap}
 .batchReview .readyCTA{padding:11px 16px}
+
+.resourceHead{margin:12px 0 28px}
+.resourceHead>p{color:var(--muted);margin-top:7px}
+.resourceHead .resourceHint{background:#e8efff;color:#2853a4;border-radius:9px;padding:12px 15px;display:inline-block}
+.resourceSection{margin:26px 0}
+.resourceSection h2{display:flex;align-items:center;gap:10px}
+.resourceGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin-top:14px}
+.resourceCard{border:1px solid var(--line);border-radius:14px;background:white;padding:18px;box-shadow:0 2px 6px #25365a0a;min-width:0}
+.resourceCard strong{font-size:16px}
+.resourceCard .line{justify-content:space-between}
+.resourceBody,.resourceSecret{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}
+.resourceUser{margin-top:12px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.resourceLink{display:inline-flex;align-items:center;gap:6px;color:var(--blue);margin-top:14px;text-decoration:none}
+.resourceCard .actions{margin-top:12px;flex-wrap:wrap}
+.resourceSecret:not([hidden]){background:#edf3ff;border-radius:8px;padding:10px}
+.resourceEmpty{color:var(--muted);padding:16px;border:1px dashed #cbd6e9;border-radius:12px}
+.portalNav{max-width:100%;width:fit-content;overflow:auto;flex-shrink:0}
+.portalNav button{white-space:nowrap}
+.resourceHead{margin:24px 0 34px}
+.resourceSection h2{font-size:18px}
+.resourceSection h2 svg{color:var(--blue)}
+.resourceCard .tools{padding-right:0}
+.resourceCard .actions{justify-content:flex-start;gap:8px}
+.resourceCard .outline{padding:9px;font-size:12px}
+.resourceCard .line strong{min-width:0;flex:1}
+.resourceUser{flex-wrap:wrap}
+.resourceUser button{margin:0}
+.resourceSecret{font-family:ui-monospace,monospace;user-select:all;-webkit-user-select:all}
+.resourceBody{line-height:1.55}
+.resourceLink{overflow-wrap:anywhere;max-width:100%}
+#resourceForm small{display:block;margin-top:6px;line-height:1.4}
+#resourceForm textarea{margin-top:7px}
+@media(max-width:720px){.portalNav button{padding:9px 8px;font-size:12px}.resourceCard{padding:14px}}

@@ -1,4 +1,10 @@
 const spanish = {
+ 'Resources':'Recursos',
+ 'Resource secrets are unavailable.':'Las contraseñas no están disponibles en este momento.',
+ 'Resource not found.':'Recurso no encontrado.',
+ 'This resource has changed. Refresh and try again.':'El recurso ha cambiado. Actualiza la página e inténtalo de nuevo.',
+ 'Enter a valid password.':'Introduce una contraseña válida.',
+ 'Enter a valid HTTP or HTTPS URL.':'Introduce una URL HTTP o HTTPS válida.',
  'Review selection changed. Refresh and try again.':'La selección de subtareas ha cambiado. Actualiza la página e inténtalo de nuevo.',
  'Message not found.':'No se encontró el mensaje.',
  'This message has changed. Refresh and try again.':'El mensaje ha cambiado. Actualiza la página e inténtalo de nuevo.',
@@ -177,7 +183,7 @@ async function api(op,args={}){
  return v
 }
 function reset(){
- page='Tasks'; filter='all'; search='';  folds.clear(); initializedTree=false
+ hideSecrets();resources=[];page='Tasks'; filter='all'; search='';  folds.clear(); initializedTree=false
 }
 function login(){
  modal.close();db=client=null;reset()
@@ -187,39 +193,115 @@ function login(){
  <button class="primary">${tr("Sign in")}</button></form></div>`
 }
 async function load(id=client?.id,username){
+ hideSecrets()
  const serial=++generation
  const result=await api('state',{compact:page!=='Feedback'||!!route()})
  if(serial!==generation)return
  db=result
  const link=route()
+ if(link&&page==='Resources'){page='Tasks';resources=[]}
  if(link)id=db.tasks.find(t=>t.id===+link[1])?.client||id
  client=db.clients.find(c=>username?c.username===username:c.id===id)||db.clients[0]
  tasks=db.tasks.filter(t=>t.client===client.id)
+ if(page==='Resources'){const rows=await api('resources',{client:client.id});if(serial!==generation)return;resources=rows}
  if(!initializedTree){tasks.filter(t=>t.parent&&children(t.id).length).forEach(t=>folds.add(t.id));initializedTree=true}
  render()
  if(link)await details(+link[1],+link[2]||1,true)
 }
+function portalNav(total){
+ return `<div class="portalNav">${['Tasks','Feedback','Resources'].map(p=>btn(p,tr(p)+(p==='Feedback'?' · '+total:''),page===p?'selected':'')).join('')}</div>`
+}
+function safeResourceUrl(value){
+ try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}
+}
+const resourceKinds=()=>({link:say('Enlaces','Links'),access:say('Accesos','Access'),note:say('Notas','Notes')})
+let resources=[],resourceEpoch=0,secretTimer
+function hideSecrets(){
+ resourceEpoch++;clearTimeout(secretTimer)
+ document.querySelectorAll?.('.resourceSecret:not([hidden])').forEach(el=>{
+  el.textContent='';el.hidden=true
+  el.closest('.resourceCard').querySelector('[data-act=revealResource]').textContent=say('Mostrar contraseña','Show password')
+ })
+}
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)hideSecrets()})
+function resourceCard(r){
+ const url=safeResourceUrl(r.url||'')
+ const link=url?`<a class="resourceLink" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('expand',15)}${say('Abrir enlace','Open link')} · ${esc(new URL(url).host)}</a>`:''
+ const controls=db.admin?`<div class="tools">${action('editResource',r.id,icon('edit',16),'square',say('Editar','Edit'))}${action('removeResource',r.id,icon('bin',16),'square risk',say('Eliminar','Delete'))}</div>`:''
+ return `<div class="resourceCard"><div class="line"><strong>${esc(r.title)}</strong>${controls}</div>
+ ${r.kind==='note'?`<p class="resourceBody">${esc(r.body||'')}</p>`:''}
+ ${r.kind==='access'?`<div class="resourceUser">${esc(r.username||'')} ${action('copyUser',r.id,say('Copiar usuario','Copy username'),'reply')}</div>
+ <div class="resourceSecret" data-secret="${r.id}" hidden></div><div class="actions">${action('revealResource',r.id,say('Mostrar contraseña','Show password'),'outline')}${action('copySecret',r.id,say('Copiar contraseña','Copy password'),'outline')}</div>`:''}${link}</div>`
+}
+function resourceView(){
+ return `<div class="resourceHead"><h1>${tr('Resources')}</h1><p>${say('Enlaces, accesos e información del proyecto en un solo lugar.','Project links, access and information in one place.')}</p>
+ ${db.admin?`<p class="resourceHint">${say('Todas las cuentas de este cliente pueden ver estos recursos.','All accounts belonging to this client can see these resources.')}</p>`:''}</div>
+ ${Object.entries(resourceKinds()).map(([kind,label])=>{const rows=resources.filter(r=>r.kind===kind);return `<section class="resourceSection"><div class="line"><h2>${icon({link:'expand',access:'key',note:'page'}[kind],22)} ${label}</h2>
+ ${db.admin?btn('newResource',icon('plus',16)+say('Añadir','Add'),'outline',`data-kind="${kind}"`):''}</div>
+ <div class="resourceGrid">${rows.map(resourceCard).join('')||`<p class="resourceEmpty">${say('Todavía no hay recursos en esta sección.','No resources in this section yet.')}</p>`}</div></section>`}).join('')}`
+}
+function resourceForm(kind,r={}){
+ hideSecrets()
+ popup((r.id?say('Editar','Edit'):say('Añadir','Add'))+' · '+resourceKinds()[kind],`<form id="resourceForm" data-client="${client.id}" data-kind="${kind}" data-id="${r.id||0}" data-version="${r.version||0}">
+ <p class="muted">${say('Visible para todas las cuentas de','Visible to all accounts of')} <strong>${esc(client.name)}</strong></p>
+ <label>${say('Título','Title')}<input name="title" required maxlength="120" value="${esc(r.title||'')}"></label>
+ ${kind!=='note'?`<label>URL<input name="url" type="url" maxlength="2048" ${kind==='link'?'required':''} value="${esc(r.url||'')}" placeholder="https://"></label>`:''}
+ ${kind==='access'?`<label>${tr('Username')}<input name="username" required maxlength="240" value="${esc(r.username||'')}"></label>
+ <label>${tr('Password')}<input name="password" type="password" autocomplete="new-password" maxlength="1024" ${r.id?'':'required'}>${r.id?`<small>${say('Déjala vacía para conservar la contraseña actual.','Leave blank to keep the current password.')}</small>`:''}</label>`:''}
+ ${kind==='note'?`<label>${say('Nota','Note')}<textarea name="body" required maxlength="8000" rows="8">${esc(r.body||'')}</textarea></label>`:''}
+ <div class="actions">${btn('close',tr('Close'),'outline')}<button class="primary">${say('Guardar','Save')}</button></div></form>`)
+}
+async function copyResource(read){
+ try{
+  if(globalThis.ClipboardItem&&navigator.clipboard?.write){
+   const text=read().then(value=>new Blob([value],{type:'text/plain'}))
+   await navigator.clipboard.write([new ClipboardItem({'text/plain':text})])
+  }else await navigator.clipboard.writeText(await read())
+  notice(say('Copiado','Copied'))
+ }catch{
+  notice(say('No se pudo copiar. Selecciona y copia el texto manualmente.','Could not copy. Select and copy the text manually.'))
+ }
+}
+async function resourceSecret(r,copy){
+ const el=document.querySelector(`[data-secret="${r.id}"]`)
+ if(!el)return
+ const visible=!el.hidden
+ hideSecrets()
+ if(visible&&!copy)return
+ const epoch=resourceEpoch, clientId=client.id
+ const read=async()=>{
+  const result=await api('revealResource',{client:clientId,id:r.id,version:r.version})
+  if(epoch!==resourceEpoch||client?.id!==clientId||page!=='Resources'||!el.isConnected)throw Error(say('Acción cancelada','Action cancelled'))
+  return result.password
+ }
+ if(copy)return copyResource(read)
+ const password=await read()
+ el.textContent=password;el.hidden=false
+ el.closest('.resourceCard').querySelector('[data-act=revealResource]').textContent=say('Ocultar contraseña','Hide password')
+ secretTimer=setTimeout(hideSecrets,15000)
+}
+
 function render(){
  const owner=db.admin, noteCount=tasks.reduce((sum,t)=>sum+countOf(t),0)
  const count=k=>tasks.filter(t=>k==='all'||t.status===k).length
  const progress=(label,n)=>`<div class="metric"><div>${label}</div><strong>${tasks.length?Math.round(100*n/tasks.length):0}%</strong>
  <span>${n} ${tr("of")} ${tasks.length} ${tasks.length===1?(lang==="es"?"tarea":"task"):tr("tasks")}</span><div class="bar"><div style="width:${100*n/(tasks.length||1)}%"></div></div></div>`
  root.innerHTML=`${owner?`<div class="shade" data-act="menu"></div><aside>${logo}
- <nav><h5>${tr("Workspace")}</h5>${['Tasks','Feedback'].map((p,i)=>btn(p,icon(i?'chat':'tasks')+tr(p)+(i&&noteCount?`<b>${noteCount}</b>`:''),page===p?'selected':'')).join('')}</nav>
+ <nav><h5>${tr("Workspace")}</h5>${['Tasks','Feedback','Resources'].map((p,i)=>btn(p,icon(['tasks','chat','key'][i])+tr(p)+(i===1&&noteCount?`<b>${noteCount}</b>`:''),page===p?'selected':'')).join('')}</nav>
  <div class="clients"><h5>${owner?tr('Clients'):tr('Client')}${owner?small('addClient','plus',tr('Add client')):''}</h5>
  ${db.clients.map(c=>btn('client',avatar(c)+`<span class="truncate">${esc(c.name)}</span>`+(client.id===c.id?'<i></i>':''),client.id===c.id?'current':'',`data-id="${c.id}"`)).join('')}
  ${owner?btn('addClient',icon('plus',17)+tr('Add client'),'subtle'):''}</div>
  <footer><span class="avatar me">${owner?ownerName[0]:esc(client.name[0])}</span><div><strong>${owner?ownerName:esc(client.name)}</strong><small>${owner?tr('Admin'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>`:''}
  <article class="${owner?'':'portal'}"><header>${owner?`${small('menu','menu',tr('Menu'))}${icon('users')}<span>${tr('Clients')}</span>${icon('right',14)}<strong class="truncate">${esc(client.name)}</strong>`:`<div class="client-identity"><span class="monogram">${esc(client.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><strong>${esc(client.name)}</strong><small>Handoff · ${say('Portal del cliente','Client portal')}</small></div></div>`}
  <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh'))}${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):small('logout','exit',tr('Sign out'))}</header>
- <div class="content">${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
+ <div class="content">${page==='Resources'?(owner?'':portalNav(noteCount))+resourceView():`${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
  `<div class="line heading"><h1>${say('Tu proyecto','Your project')}</h1>
  ${btn('reviewQueue',icon('check')+say('Por revisar','To review')+' · '+count('ready'),'primary')}</div>`}
  <section class="banner"><h3>${tr("Delivery progress")}</h3><div class="metrics">${progress(tr('Development'),count('ready')+count('approved'))}${progress(tr('Client approval'),count('approved'))}</div></section>
- <div class="line toolbar">${owner?`<h2>${tr(page)}</h2>`:`<div class="portalNav">${['Tasks','Feedback'].map(p=>btn(p,tr(p)+(p==='Feedback'?' · '+noteCount:''),page===p?'selected':'')).join('')}</div>`}${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
+ <div class="line toolbar">${owner?`<h2>${tr(page)}</h2>`:portalNav(noteCount)}${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
  <div class="tabs">${Object.entries(labels()).map(([k,l])=>btn('filter',`${k==='all'?'':`<i class="${k}"></i>`}${l} <b>${count(k)}</b>`,k===filter?'chosen':'',`data-key="${k}"`)).join('')}</div>
- <div id="list"></div></div></article>`
- list()
+ <div id="list"></div>`}</div></article>`
+ if(page!=='Resources')list()
 }
 const status=t=>`<span class="pill ${t.status}"><i></i>${labels()[t.status]}</span>`
 const say=(es,en)=>lang==='es'?es:en
@@ -233,6 +315,7 @@ function pageLink(id,text,cls='',p=1){
  return `<a class="${cls}" href="#/task/${id}/${p}">${text}</a>`
 }
 function resetRoute(){
+ hideSecrets()
  setLocale()
  if(route())history.replaceState(null,'',location.pathname)
  modal.close()
@@ -678,6 +761,7 @@ async function click(b){
  case 'logout':resetRoute();await api('logout');return login()
  case 'refresh':return load()
  case 'client':resetRoute();reset();root.classList.remove('show');return load(+id)
+ case 'Resources':resetRoute();reset();page='Resources';root.classList.remove('show');return load()
  case 'back':case 'Tasks':case 'Feedback':case 'clear':
   resetRoute();reset();root.classList.remove('show');if(act==='Feedback')page=act;return load()
  case 'open':await load();return details(+id)
@@ -727,6 +811,19 @@ async function click(b){
   await api('deleteNote',{id:active.id,note:n.id,version:n.version})
   return refreshChat()
  }
+ case 'newResource':return resourceForm(b.dataset.kind)
+ case 'editResource':{const r=resources.find(x=>x.id===+id);return resourceForm(r.kind,r)}
+ case 'removeResource':{
+  hideSecrets()
+  const r=resources.find(x=>x.id===+id)
+  return popup(say('¿Eliminar recurso?','Delete resource?'),`<p>${esc(r.title)}</p>${action('confirmResourceDelete',id,say('Eliminar','Delete'),'primary danger')}`)
+ }
+ case 'confirmResourceDelete':{
+  const r=resources.find(x=>x.id===+id)
+  await api('removeResource',{client:client.id,id:r.id,version:r.version});modal.close();hideSecrets();return load()
+ }
+ case 'copyUser':return copyResource(async()=>resources.find(x=>x.id===+id).username)
+ case 'revealResource':case 'copySecret':return resourceSecret(resources.find(x=>x.id===+id),act==='copySecret')
  case 'approve':return confirmReview()
  case 'cancelConfirm':$('#guidance').innerHTML='';return
  case 'confirm':return refreshDetail('approve')
@@ -777,6 +874,13 @@ async function submit(form,button){
    for(const node of [...lineage(target),target])folds.delete(node.id)
   }
   modal.close();filter='all';search='';page='Tasks';await load();return notice(id?say('Cambios guardados','Changes saved'):tr('Task created'))
+ }
+ case 'resourceForm':{
+  if(+form.dataset.client!==client.id)throw Error('Client not found.')
+  if(args.url&&!safeResourceUrl(args.url))throw Error(say('Introduce una URL HTTP(S) válida.','Enter a valid HTTP(S) URL.'))
+  const id=+form.dataset.id
+  await api('resource',{...args,client:client.id,kind:form.dataset.kind,...(id?{id,version:+form.dataset.version}:{})})
+  modal.close();hideSecrets();return load()
  }
  case 'editNoteForm':{
   const n=thread.notes.find(x=>x.id===+form.dataset.id)

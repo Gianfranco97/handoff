@@ -6,7 +6,7 @@ const source=require('fs').readFileSync(__dirname+'/app.js','utf8').split('async
 function mount(saved){
  const elements={}
  const document={documentElement:{},querySelector:k=>elements[k]??={close(){}}}
- const context=vm.createContext({document,localStorage:{getItem:()=>saved}})
+ const context=vm.createContext({document,URL,clearTimeout,setTimeout,localStorage:{getItem:()=>saved}})
  vm.runInContext(source+'\nlogin()',context)
  const login=elements['#root'].innerHTML
  vm.runInContext("db={admin:true,clients:[]}; client={name:'Tasks'};tasks=[{area:'Group',section:'',title:'New task',status:'pending',notes:[]}];render()",context)
@@ -33,7 +33,7 @@ test('English preference applies to sign-in and dashboard',()=>{
 
 function workspace(code){
  const document={documentElement:{},querySelector:()=>({})}
- return vm.runInNewContext(source+'\n'+code,{document,localStorage:{getItem:()=>null}})
+ return vm.runInNewContext(source+'\n'+code,{document,URL,clearTimeout,setTimeout,localStorage:{getItem:()=>null}})
 }
 test('Markdown never interprets raw HTML or script links',()=>{
  const html=workspace('markdown("**Bold** <img onerror=alert()> [bad](javascript:alert)\\n- Item")')
@@ -109,4 +109,19 @@ test('review counts descendants across ready branches, excluding ready and appro
  const ids=workspace(`tasks=[{id:1},{id:4,parent:1,status:'changes'},{id:2,parent:1,status:'ready'},{id:3,parent:2,status:'pending'},{id:5,parent:1,status:'approved'}];reviewTargets(1).map(t=>t.id).join(',')`)
  assert.equal(ids,'3,4')
  assert.equal(workspace("tasks=[{id:1},{id:2,parent:1,status:'ready'},{id:3,parent:1,status:'approved'}];reviewTargets(1).length+reviewTargets(2).length"),0)
+})
+test('Resource links accept only HTTP(S) URLs',()=>{
+ assert.equal(workspace("safeResourceUrl('javascript:alert(1)')"),'')
+ assert.equal(workspace("safeResourceUrl('https://example.com')"),'https://example.com/')
+})
+test('Access cards never embed passwords',()=>{
+ const html=workspace("db={admin:false};resourceCard({id:1,kind:'access',title:'Project',username:'ana',password:'TOP_PRIVATE_PASSWORD',version:1})")
+ assert.doesNotMatch(html,/TOP_PRIVATE_PASSWORD/)
+ assert.match(html,/data-act="revealResource"/)
+})
+test('Resources is localized and separate from admin login management',()=>{
+ const ui=mount()
+ assert.match(ui.html,/data-act="Resources"[^>]*>.*Recursos/)
+ assert.match(ui.portal,/data-act="Resources"/)
+ assert.doesNotMatch(ui.portal,/data-act="access"/)
 })
