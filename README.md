@@ -76,3 +76,9 @@ Owners can mark a task **Blocked** without counting it as ready or approved. Con
 Under **Notifications**, the owner manages global owner addresses and separate recipient lists and email languages for each client. Review batches produce one message per recipient. Clients receive review notices, replies to their comments and new owner comments on ready, approved or changes-requested tasks. Owners receive client approvals, change requests, comments, edits and deletions. Reading pages does not send mail.
 
 Configure the hosted service with a sending-only `RESEND_API_KEY` secret and `RESEND_FROM` on a verified domain, then redeploy. Never commit credentials. With either missing, preferences can still be saved; new events are not queued or replayed. Each email goes to a single recipient and contains the event and authenticated task links, not comment contents. Transient errors are retried up to eight attempts. Check delivery in Resend; the local development launcher does not run the delivery worker.
+
+## Task trees and feedback
+
+Status filters keep matching tasks in their original hierarchy. Muted ancestors provide context. Counters always include all direct subtasks; the blocked count only appears above zero.
+
+Clients can select **Request changes** when posting feedback in any state. Requesting changes on an approved task reopens it and invalidates approved ancestors. The owner or the client account that authored a comment can mark it resolved. Resolution does not automatically change task status, request review or approve work.

@@ -312,7 +312,8 @@ const route=()=>typeof location==='undefined'?null:/^#\/task\/(\d+)(?:\/(\d+))?$
 const action=(act,id,text,cls='square',title='')=>btn(act,text,cls,`data-id="${id}" title="${esc(title)}" aria-label="${esc(title||text)}"`)
 const countOf=t=>t.count??t.notes?.length??0
 let initializedTree=false, dragged=null, thread, full=false, generation=0, draftFiles=[], removed=[], replyTo=null
-const folds=new Set()
+const folds=new Set(), filteredFolds=new Set()
+let treeView=''
 function pageLink(id,text,cls='',p=1){
  return `<a class="${cls}" href="#/task/${id}/${p}">${text}</a>`
 }
@@ -326,28 +327,40 @@ function resetRoute(){
 }
 function childMetrics(kids){
  if(!kids.length)return ''
+ const blocked=kids.filter(k=>k.status==='blocked').length
  const ratio=key=>kids.filter(k=>k.status===key).length+'/'+kids.length
- return `<span class="childMetrics"><span>${icon('check',13)}${ratio('approved')} ${say('aprobadas','approved')}</span><span>${icon('send',12)}${ratio('ready')} ${say('por revisar','for review')}</span></span>`
+ return `<span class="childMetrics"><span>${icon('check',13)}${ratio('approved')} ${say('aprobadas','approved')}</span><span>${icon('send',12)}${ratio('ready')} ${say('por revisar','for review')}</span>${blocked?`<span class="blockedCount">${blocked} ${say(blocked===1?'bloqueada':'bloqueadas','blocked')}</span>`:''}</span>`
 }
-function treeRow(t,depth=0,flat=false){
- const kids=flat?[]:children(t.id), folded=folds.has(t.id)&&!search
+function treeRow(t,depth=0,flat=false,visible=null){
+ const allKids=children(t.id), kids=flat?[]:allKids.filter(k=>!visible||visible.has(k.id))
+ const folded=(visible?filteredFolds:folds).has(t.id)
  const edit=say('Editar','Edit'), add=say('Añadir subtarea','Add subtask')
  const tools=db.admin?action('sub',t.id,icon('plus',17),'square',add)+action('edit',t.id,icon('edit',16),'square',edit)+action('trash',t.id,icon('bin',16),'square risk',say('Mover a la papelera','Move to trash')):''
- const title=`<span class="title">${flat&&t.parent?`<small>${lineage(t).map(k=>esc(k.title)).join(' / ')}</small>`:''}${esc(t.title)}</span>`
- const ratio=childMetrics(flat?children(t.id):kids)
- return `<div class="item" data-item="${t.id}" style="--level:${depth}">
+ const title=`<span class="title">${esc(t.title)}</span>`
+ const ratio=childMetrics(allKids)
+ return `<div class="item ${visible&&!visible.matches.has(t.id)?'treeContext':''}" data-item="${t.id}" style="--level:${depth}">
  ${db.admin?`<span draggable="true" class="grip" data-drag="${t.id}" title="${say('Arrastrar para ordenar','Drag to reorder')}">⠿</span>`:''}
- ${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):`<span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span>`}
+ <span class="treeIndicator"><span class="foldSlot">${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):''}</span>
+ <span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span></span>
  ${btn('open',title+ratio,'taskname',`data-id="${t.id}"`)}
  ${db.admin?reviewControls(t):status(t)}
  ${pageLink(t.id,icon('chat',15)+' '+countOf(t),'chat')}
  <div class="tools">${tools}<a href="#/task/${t.id}/1" class="square" title="${say('Abrir página','Open page')}" aria-label="${say('Abrir página','Open page')}">${icon('expand',16)}</a></div>
- </div>${folded?'':kids.map(k=>treeRow(k,depth+1)).join('')}`
+ </div>${folded?'':kids.map(k=>treeRow(k,depth+1,false,visible)).join('')}`
 }
 function list(){
  const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.title,t.description].join(' ').toLowerCase().includes(search.toLowerCase()))
- const flat=!!search||filter!=='all'
- const html=page==='Tasks'?(flat?found:tasks.filter(t=>!t.parent)).map(t=>`<section class="treeGroup">${treeRow(t,0,flat)}</section>`).join(''):
+ const filtered=!!search||filter!=='all'
+ const view=JSON.stringify([filter,search])
+ if(view!==treeView){filteredFolds.clear();treeView=view}
+ let visible=null
+ if(filtered){
+  visible=new Set(found.map(t=>t.id))
+  visible.matches=new Set(visible)
+  found.forEach(t=>lineage(t).forEach(p=>visible.add(p.id)))
+ }
+ const roots=tasks.filter(t=>!t.parent&&(!visible||visible.has(t.id)))
+ const html=page==='Tasks'?roots.map(t=>`<section class="treeGroup">${treeRow(t,0,false,visible)}</section>`).join(''):
  found.flatMap(t=>(t.notes||[]).map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(authorName(n))} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
  $('#list').innerHTML=html||`<div class="empty">${icon(page==='Tasks'?'tasks':'chat',30)}<h3>${page==='Feedback'?tr('No feedback here'):tasks.length?tr('No matching tasks'):tr('No tasks yet')}</h3>${tasks.length?btn('clear',tr('Show all tasks'),'outline'):db.admin?btn('new',tr('Add the first task'),'primary'):''}</div>`
 }
@@ -480,19 +493,21 @@ function markdown(text){
  return html+(listTag?'</'+listTag+'>':'')
 }
 function commentBox(t){
- if(t.status==='approved'&&!db.admin)return ''
  return `<form id="comment"><div id="replying"></div>
  <textarea name="text" aria-label="${tr('Comment')}" rows="3" placeholder="${db.admin?say('Escribe una respuesta…','Write a reply…'):say('Describe los cambios que necesitas…','Describe the changes you need…')}" maxlength="4000"></textarea>
  <label class="upload">${icon('attach')}<span>${tr('Attach image or video · 25 MB')}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
- <div class="actions">${!db.admin&&t.status==='ready'?`<button value="changes" class="primary">${tr('Request changes')}</button>`:''}<button class="${!db.admin&&t.status==='ready'?'outline':'primary'}" value="comment">${tr('Comment')}</button></div></form>`
+ ${!db.admin?`<label class="changeChoice"><input type="checkbox" name="requestChanges" ${t.status==='approved'?'required':''}> <strong>${say('Solicitar cambios','Request changes')}</strong></label>
+ <p class="muted">${t.status==='approved'?say('Para reabrir una tarea aprobada, solicita cambios con este comentario.','To reopen an approved task, request changes with this comment.'):say('Esta opción cambia el estado de la tarea a cambios solicitados.','This changes the task status to changes requested.')}</p>`:''}
+ <div class="actions"><button class="primary" value="comment">${!db.admin&&t.status==='approved'?say('Solicitar cambios','Request changes'):tr('Comment')}</button></div></form>`
 }
 function noteHTML(n){
  const edited=n.edited?` <small>· ${say('Editado','Edited')}</small>`:''
  const quote=n.reply?`<blockquote>${icon('reply',14)} ${say('En respuesta a','Replying to')} <strong>${esc(n.quoted_owner?ownerName:n.quoted_author||say('Mensaje eliminado','Deleted message'))}</strong><br>${esc(n.quoted_author?(n.quote||say('Adjunto','Attachment')):'')}</blockquote>`:''
- return `<div class="note ${n.mine?'mine':''}" data-note="${n.id}"><div class="line"><strong>${esc(authorName(n))}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
- ${quote}${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
+ return `<div class="note ${n.mine?'mine':''} ${n.resolved?'resolved':''}" data-note="${n.id}"><div class="line"><strong>${esc(authorName(n))}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
+ ${quote}${n.resolved?`<p class="resolvedBadge">${say('Resuelto','Resolved')}</p>`:''}${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
  ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
- <div class="noteActions">${(db?.admin||active?.status!=='approved')?action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply')):''}
+ <div class="noteActions">${action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply'))}
+ ${n.can_resolve&&!n.resolved?action('resolveNote',n.id,say('Marcar como resuelto','Mark resolved'),'reply'):''}
  ${n.mine?action('editNote',n.id,say('Editar','Edit'),'reply')+action('deleteNote',n.id,say('Eliminar','Delete'),'reply'):''}</div></div>`
 }
 function discussion(t){
@@ -801,7 +816,7 @@ async function click(b){
  case 'back':case 'Tasks':case 'Feedback':case 'clear':
   resetRoute();reset();root.classList.remove('show');if(act==='Feedback')page=act;return load()
  case 'open':await load();return details(+id)
- case 'fold':if(folds.has(+id))folds.delete(+id);else folds.add(+id);return list()
+ case 'fold':{const set=search||filter!=='all'?filteredFolds:folds;if(set.has(+id))set.delete(+id);else set.add(+id);return list()}
  case 'turn':
   if(full){location.hash='/task/'+active.id+'/'+id;return}
   return details(active.id,+id)
@@ -842,6 +857,12 @@ async function click(b){
   el.insertAdjacentHTML('beforeend',`<div class="actions">${say('¿Eliminar mensaje?','Delete message?')}${action('cancelNote',id,say('Cancelar','Cancel'),'outline')}${action('confirmDelete',id,say('Eliminar','Delete'),'primary danger')}</div>`)
   return
  }
+ case 'resolveNote':{
+  const n=thread.notes.find(x=>x.id===+id)
+  if(!n||!n.can_resolve||n.resolved)return
+  await api('resolveNote',{id:active.id,note:n.id,version:n.version})
+  return refreshChat()
+ }
  case 'confirmDelete':{
   const n=thread.notes.find(x=>x.id===+id)
   await api('deleteNote',{id:active.id,note:n.id,version:n.version})
@@ -865,7 +886,7 @@ async function click(b){
  case 'confirm':return refreshDetail('approve')
  case 'reviewQueue':page='Tasks';search='';filter='ready';render();return $('.toolbar').scrollIntoView({block:'start'})
  case 'filter':filter=key;return render()
- case 'collapse':search='';{const parents=tasks.filter(t=>children(t.id).length).map(t=>t.id);const all=parents.every(id=>folds.has(id));folds.clear();if(!all)parents.forEach(id=>folds.add(id));return render()}
+ case 'collapse':search='';{const parents=tasks.filter(t=>children(t.id).length).map(t=>t.id);const set=filter!=='all'?filteredFolds:folds;const all=parents.every(id=>set.has(id));set.clear();if(!all)parents.forEach(id=>set.add(id));return render()}
  case 'addClient':return popup(tr('Add client'),`<form id="client"><label>${tr("Client name")}<input name="name" maxlength="60" required autofocus></label><p class="muted">${tr("A private client account will be created automatically.")}</p><button class="primary">${tr("Create client")}</button></form>`)
  case 'access':return accessPanel()
  case 'addAccount':return accountForm()
@@ -931,14 +952,17 @@ async function submit(form,button){
   return refreshChat()
  }
  case 'comment':{
-  const file=form.querySelector('input').files[0]
+  const file=form.querySelector('input[type=file]').files[0]
   if(file){
    if(file.size>25*1024**2)throw Error(tr('Maximum file size is 25 MB.'))
    args.file=await readMedia(file)
   }
   const taskId=active.id
-  await api(button?.value||'comment',{...args,id:taskId,reply:replyTo?.id})
-  if(button?.value==='changes'){
+  const operation=!db.admin&&args.requestChanges?'changes':'comment'
+  if(!db.admin&&active.status==='approved'&&operation!=='changes')throw Error(say('Solicita cambios para reabrir la tarea.','Request changes to reopen this task.'))
+  delete args.requestChanges
+  await api(operation,{...args,id:taskId,reply:replyTo?.id})
+  if(operation==='changes'){
    if(full)history.replaceState(null,'','#/task/'+taskId+'/1')
    await load()
    if(!full)await details(taskId)
@@ -960,6 +984,10 @@ document.onclick=e=>{
 document.onsubmit=e=>{e.preventDefault();run(e.submitter,()=>submit(e.target,e.submitter))}
 document.oninput=({target:t})=>{
  if(t.type==='search'){search=t.value;list()}
+ if(t.name==='requestChanges'){
+  const button=t.closest('form').querySelector('button.primary')
+  button.textContent=t.checked?say('Solicitar cambios','Request changes'):tr('Comment')
+ }
  if(t.type==='file'&&t.closest('#dropzone')){addFiles(t.files);t.value='';return}
  if(t.type==='file')$('.upload span').textContent=t.files[0]?.name||tr('Attach image or video · 25 MB')
 }

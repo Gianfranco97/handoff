@@ -134,7 +134,8 @@ test('Blocked tasks have a distinct status and can be marked ready',()=>{
 test('Approved tasks allow owner comments and replies without client controls',()=>{
  const [owner,client,reply]=workspace("db={admin:true};active={status:'approved'};let owner=commentBox(active),reply=noteHTML({id:1,author:'Client',stamp:1});db.admin=false;[owner,commentBox(active),reply]")
  assert.match(owner,/id="comment"/)
- assert.equal(client,'')
+ assert.match(client,/Solicitar cambios/)
+ assert.match(client,/reabr/i)
  assert.match(reply,/data-act="reply"/)
 })
 test('Notification settings distinguish global owner and client recipients and escape values',()=>{
@@ -148,4 +149,39 @@ test('Notification settings are available only to owners',()=>{
  const ui=mount()
  assert.match(ui.html,/data-act="notifications"/)
  assert.doesNotMatch(ui.portal,/data-act="notifications"/)
+})
+
+test('Parents show both a fold control and their status mark',()=>{
+ const html=workspace(`db={admin:false};tasks=[{id:1,title:'Root',status:'blocked'},{id:2,parent:1,title:'Child',status:'pending'}];treeRow(tasks[0])`)
+ assert.match(html,/data-act="fold"/)
+ assert.match(html,/class="mark blocked"/)
+})
+test('Filtered task trees retain ancestors once and expand matching paths',()=>{
+ const html=workspace(`db={admin:false};tasks=[{id:1,title:'Root',status:'pending'},{id:2,parent:1,title:'Match',status:'ready'},{id:3,parent:1,title:'Hidden',status:'blocked'}];filter='ready';folds.add(1);document.querySelector=()=>document;list();document.innerHTML`)
+ assert.match(html,/Root/)
+ assert.match(html,/Match/)
+ assert.doesNotMatch(html,/Hidden/)
+ assert.equal((html.match(/data-item="1"/g)||[]).length,1)
+})
+test('Clients can explicitly request changes on any status in both languages',()=>{
+ for(const language of ['es','en']){
+  const html=workspace(`lang='${language}';db={admin:false};commentBox({status:'approved'})`)
+  assert.match(html,/type="checkbox"/)
+  assert.match(html,/name="text"/)
+  assert.match(html,/reabr|reopen/i)
+  assert.match(html,language==='es'?/Solicitar cambios/:/Request changes/)
+ }
+})
+test('Resolved feedback and authorized resolution are distinguishable',()=>{
+ const html=workspace(`db={admin:false};noteHTML({id:1,version:3,kind:'changes',resolved:1,can_resolve:true,body:'Fix',stamp:1})`)
+ assert.match(html,/Resuelto/)
+ assert.doesNotMatch(html,/data-act="resolveNote"/)
+ const open=workspace(`db={admin:false};noteHTML({id:1,version:3,kind:'changes',resolved:0,can_resolve:true,body:'Fix',stamp:1})`)
+ assert.match(open,/data-act="resolveNote"/)
+})
+test('Child metrics show a blocked total only when nonzero',()=>{
+ const [es,en,none]=workspace(`lang='es';let es=childMetrics([{status:'blocked'},{status:'blocked'},{status:'ready'}]);lang='en';[es,childMetrics([{status:'blocked'}]),childMetrics([{status:'pending'}])]`)
+ assert.match(es,/2 bloqueadas/)
+ assert.match(en,/1 blocked/)
+ assert.doesNotMatch(none,/blocked/)
 })
