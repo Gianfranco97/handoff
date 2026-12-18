@@ -68,3 +68,11 @@ Open Client access as the workspace owner to add users, change usernames or set 
 Usernames are unique across clients and case-insensitive. Use 12–120 characters for a new password or generate one. Leaving the password blank while editing keeps the current one. Stored passwords are never displayed.
 Revoke access signs that user out on every device. Grant access restores sign-in without restoring old sessions. An account without a password needs one before first use.
 The first startup after upgrading associates legacy sessions and usernames with each client's original account. Existing random keys remain valid and are rehashed after successful login.
+
+## Blocked tasks and email notifications
+
+Owners can mark a task **Blocked** without counting it as ready or approved. Confirming a parent review includes blocked descendants. Owners may also reply on approved tasks without reopening them.
+
+Under **Notifications**, the owner manages global owner addresses and separate recipient lists and email languages for each client. Review batches produce one message per recipient. Clients receive review notices, replies to their comments and new owner comments on ready, approved or changes-requested tasks. Owners receive client approvals, change requests, comments, edits and deletions. Reading pages does not send mail.
+
+Configure the hosted service with a sending-only `RESEND_API_KEY` secret and `RESEND_FROM` on a verified domain, then redeploy. Never commit credentials. With either missing, preferences can still be saved; new events are not queued or replayed. Each email goes to a single recipient and contains the event and authenticated task links, not comment contents. Transient errors are retried up to eight attempts. Check delivery in Resend; the local development launcher does not run the delivery worker.

@@ -410,3 +410,14 @@ input,textarea,select,.search{background-color:#fff;color:#223048}
 #resourceForm small{display:block;margin-top:6px;line-height:1.4}
 #resourceForm textarea{margin-top:7px}
 @media(max-width:720px){.portalNav button{padding:9px 8px;font-size:12px}.resourceCard{padding:14px}}
+
+.blocked{--dot:#8758c9;--bg:#f1eafe;--ink:#6337a4}
+.notificationForm{display:grid;gap:15px}
+.notificationForm fieldset{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.notificationForm legend{font-weight:650;font-size:14px;padding:0 6px}
+.emailRows{display:grid;gap:8px;margin-bottom:8px}
+.emailRow{display:flex;align-items:center;gap:8px}
+.emailRow input{min-width:0;flex:1}
+.notificationForm label{display:grid;gap:6px;margin-top:12px}
+.notificationClient{font-weight:650;color:var(--muted)}
+@media(max-width:760px){.notificationEntry{font-size:0;gap:0;padding:9px}.notificationEntry svg{width:18px;height:18px}}

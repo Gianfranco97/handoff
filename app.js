@@ -1,4 +1,5 @@
 const spanish = {
+ 'Blocked':'Bloqueada',
  'Resources':'Recursos',
  'Resource secrets are unavailable.':'Las contraseñas no están disponibles en este momento.',
  'Resource not found.':'Recurso no encontrado.',
@@ -155,11 +156,12 @@ const paths={
  check:'M4 12l5 5L20 6', attach:'M21 11 12 20A6 6 0 0 1 3.5 11.5L13 2a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8L15 6',
  key:'M14 14a6 6 0 1 0-4-4L2 18v4h5v-3h3zM16 8h.1',
  collapse:'M6 3l6 6 6-6M6 21l6-6 6 6', grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 20a3 3 0 0 0 6 0',
  refresh:'M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3'
 }
 const icon=(k,n=18)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`
 const logo=`<div class="brand"><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#285cef" d="M1 18 10 3h9l-9 15zM13 18 22 3h9l-9 15z"/><path fill="#78a8ff" d="M1 30 7 20h15l-6 10z"/></svg>Handoff</div>`
-const labels=()=>({all:tr('All tasks'),pending:tr('Pending'),ready:tr('Ready for review'),changes:tr('Changes requested'),approved:tr('Approved')})
+const labels=()=>({all:tr('All tasks'),pending:tr('Pending'),blocked:tr('Blocked'),ready:tr('Ready for review'),changes:tr('Changes requested'),approved:tr('Approved')})
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(a,t,c='',extra='')=>`<button type="button" class="${c}" data-act="${a}" ${extra}>${t}</button>`
 const small=(a,i,t)=>btn(a,icon(i),'square',`title="${t}" aria-label="${t}"`)
@@ -293,7 +295,7 @@ function render(){
  ${owner?btn('addClient',icon('plus',17)+tr('Add client'),'subtle'):''}</div>
  <footer><span class="avatar me">${owner?ownerName[0]:esc(client.name[0])}</span><div><strong>${owner?ownerName:esc(client.name)}</strong><small>${owner?tr('Admin'):tr('Client')}</small></div>${small('logout','exit',tr('Sign out'))}</footer></aside>`:''}
  <article class="${owner?'':'portal'}"><header>${owner?`${small('menu','menu',tr('Menu'))}${icon('users')}<span>${tr('Clients')}</span>${icon('right',14)}<strong class="truncate">${esc(client.name)}</strong>`:`<div class="client-identity"><span class="monogram">${esc(client.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><strong>${esc(client.name)}</strong><small>Handoff · ${say('Portal del cliente','Client portal')}</small></div></div>`}
- <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh'))}${owner?btn('access',icon('key',16)+tr('Client access'),'outline'):small('logout','exit',tr('Sign out'))}</header>
+ <div class="spacer"></div>${picker()}${small('refresh','refresh',tr('Refresh'))}${owner?btn('notifications',icon('bell',16)+say('Notificaciones','Notifications'),'outline notificationEntry')+btn('access',icon('key',16)+tr('Client access'),'outline'):small('logout','exit',tr('Sign out'))}</header>
  <div class="content">${page==='Resources'?(owner?'':portalNav(noteCount))+resourceView():`${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
  `<div class="line heading"><h1>${say('Tu proyecto','Your project')}</h1>
  ${btn('reviewQueue',icon('check')+say('Por revisar','To review')+' · '+count('ready'),'primary')}</div>`}
@@ -401,14 +403,37 @@ function popup(title,body){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
+function notificationFields(settings){
+ const rows=(key,values)=>`<div class="emailRows" data-list="${key}">${(values.length?values:['']).map(v=>emailRow(key,v)).join('')}</div>
+ ${btn('addEmail',icon('plus',15)+say('Añadir correo','Add email'),'outline',`data-key="${key}"`)}`
+ return `<form id="notificationForm" class="notificationForm">
+ <p class="muted">${say('El cliente recibe avisos al marcar una tarea lista, comentar tareas en revisión, aprobadas o con cambios solicitados, y responder comentarios. El propietario recibe avisos de actividad del cliente.','Clients receive alerts when tasks are marked ready, when the owner comments on review, approved or changes-requested tasks, or replies to comments. The owner receives client activity alerts.')}</p>
+ ${!settings.configured?`<p class="guidance" role="status">${say('Envío desactivado: el servicio de correo no está configurado.','Delivery is off: the email service is not configured.')}</p>`:''}
+ <fieldset><legend>${say('Correos del propietario · todos los clientes','Owner emails · all clients')}</legend>${rows('owner',settings.owner)}</fieldset>
+ <fieldset><legend>${say('Correos del cliente actual','Current client emails')}</legend>${rows('recipients',settings.recipients)}
+ <label>${say('Idioma de los correos del cliente','Client email language')}<select name="language">
+ <option value="es" ${settings.language!=='en'?'selected':''}>Español</option><option value="en" ${settings.language==='en'?'selected':''}>English</option></select></label></fieldset>
+ <div class="actions"><button class="primary">${say('Guardar notificaciones','Save notifications')}</button></div></form>`
+}
+function emailRow(key,value=''){
+ return `<div class="emailRow"><input type="email" name="${key}" value="${esc(value)}" aria-label="${say('Correo electrónico','Email address')}" placeholder="name@example.com">
+ ${btn('removeEmail',icon('close',16),'square',`aria-label="${say('Quitar correo','Remove email')}"`)}</div>`
+}
+async function notificationPanel(){
+ if(!db.admin)return
+ const id=client.id, settings=await api('notifications',{client:id})
+ if(!db.admin||client.id!==id)return
+ popup(say('Notificaciones','Notifications'),`<p class="notificationClient">${esc(client.name)}</p>`+notificationFields(settings))
+ $('#notificationForm').dataset.client=id
+}
 function reviewControls(t){
  if(db.admin){
   const label=say('Cambiar estado','Change status')
   const ready=tr('Mark ready for review')
-  const choices=['pending','ready','changes'].map(k=>`<option value="${k}" ${k===t.status?'selected':''}>${labels()[k]}</option>`).join('')
+  const choices=['pending','blocked','ready','changes'].map(k=>`<option value="${k}" ${k===t.status?'selected':''}>${labels()[k]}</option>`).join('')
   return `<div class="reviewBar"><label class="pill ${t.status}"><i></i>${labels()[t.status]}${icon('down',13)}
   <select data-act="setStatus" data-id="${t.id}" aria-label="${label}: ${esc(t.title)}">${t.status==='approved'?`<option value="approved" selected disabled>${tr('Approved')}</option>`:''}${choices}</select></label>
-  ${['pending','changes'].includes(t.status)?action('markReady',t.id,icon('send',16)+'<span>'+ready+'</span>','readyCTA',ready):t.status==='ready'?action('withdraw',t.id,icon('reply',16)+'<span>'+say('Retirar de revisión','Withdraw review')+'</span>','withdraw',say('Volver a pendiente','Back to pending')):''}</div>`
+  ${['pending','blocked','changes'].includes(t.status)?action('markReady',t.id,icon('send',16)+'<span>'+ready+'</span>','readyCTA',ready):t.status==='ready'?action('withdraw',t.id,icon('reply',16)+'<span>'+say('Retirar de revisión','Withdraw review')+'</span>','withdraw',say('Volver a pendiente','Back to pending')):''}</div>`
  }
  if(t.status==='approved')return ''
  return btn('approve',icon('check')+tr('Approve task'),'approveAction')
@@ -455,7 +480,7 @@ function markdown(text){
  return html+(listTag?'</'+listTag+'>':'')
 }
 function commentBox(t){
- if(t.status==='approved')return ''
+ if(t.status==='approved'&&!db.admin)return ''
  return `<form id="comment"><div id="replying"></div>
  <textarea name="text" aria-label="${tr('Comment')}" rows="3" placeholder="${db.admin?say('Escribe una respuesta…','Write a reply…'):say('Describe los cambios que necesitas…','Describe the changes you need…')}" maxlength="4000"></textarea>
  <label class="upload">${icon('attach')}<span>${tr('Attach image or video · 25 MB')}</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"></label>
@@ -467,7 +492,7 @@ function noteHTML(n){
  return `<div class="note ${n.mine?'mine':''}" data-note="${n.id}"><div class="line"><strong>${esc(authorName(n))}${edited}</strong><small>${new Date(n.stamp*1000).toLocaleString(lang)}</small></div>
  ${quote}${n.kind==='changes'?`<p class="warning">${tr('Changes requested')}</p>`:''}<p>${esc(n.body)}</p>
  ${n.mime?mediaHTML('/file/'+n.id,n.mime):''}
- <div class="noteActions">${active?.status!=='approved'?action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply')):''}
+ <div class="noteActions">${(db?.admin||active?.status!=='approved')?action('reply',n.id,icon('reply',14)+say('Responder','Reply'),'reply',say('Responder','Reply')):''}
  ${n.mine?action('editNote',n.id,say('Editar','Edit'),'reply')+action('deleteNote',n.id,say('Eliminar','Delete'),'reply'):''}</div></div>`
 }
 function discussion(t){
@@ -756,6 +781,17 @@ async function click(b){
  const item=tasks?.find(t=>t.id===+id)
  const user=accessUsers.find(u=>u.id===+id)
  switch(act){
+ case 'notifications':return notificationPanel()
+ case 'addEmail':{
+  const list=$(`[data-list="${key}"]`)
+  list.insertAdjacentHTML('beforeend',emailRow(key));list.lastElementChild.querySelector('input').focus();return
+ }
+ case 'removeEmail':{
+  const row=b.closest('.emailRow'),list=row.parentElement
+  if(list.children.length===1)row.querySelector('input').value=''
+  else row.remove()
+  return
+ }
  case 'menu':return root.classList.toggle('show')
  case 'close':return modal.close()
  case 'logout':resetRoute();await api('logout');return login()
@@ -852,6 +888,13 @@ async function click(b){
 async function submit(form,button){
  const args=Object.fromEntries(new FormData(form))
  switch(form.id){
+ case 'notificationForm':{
+  const id=+form.dataset.client
+  if(!db.admin||client.id!==id)return
+  const emails=key=>[...form.querySelectorAll(`input[name="${key}"]`)].map(el=>el.value.trim()).filter(Boolean)
+  await api('saveNotifications',{client:id,owner:emails('owner'),recipients:emails('recipients'),language:args.language})
+  modal.close();return notice(say('Notificaciones guardadas','Notifications saved'))
+ }
  case 'login':await api('login',args);return load()
  case 'client':{
   const result=await api('client',args)

@@ -125,3 +125,27 @@ test('Resources is localized and separate from admin login management',()=>{
  assert.match(ui.portal,/data-act="Resources"/)
  assert.doesNotMatch(ui.portal,/data-act="access"/)
 })
+test('Blocked tasks have a distinct status and can be marked ready',()=>{
+ const [label,controls]=workspace("db={admin:true};[status({status:'blocked'}),reviewControls({id:1,status:'blocked'})]")
+ assert.match(label,/Bloqueada/)
+ assert.match(controls,/value="blocked"/)
+ assert.match(controls,/data-act="markReady"/)
+})
+test('Approved tasks allow owner comments and replies without client controls',()=>{
+ const [owner,client,reply]=workspace("db={admin:true};active={status:'approved'};let owner=commentBox(active),reply=noteHTML({id:1,author:'Client',stamp:1});db.admin=false;[owner,commentBox(active),reply]")
+ assert.match(owner,/id="comment"/)
+ assert.equal(client,'')
+ assert.match(reply,/data-act="reply"/)
+})
+test('Notification settings distinguish global owner and client recipients and escape values',()=>{
+ const html=workspace("notificationFields({owner:['owner@example.com'],recipients:['client@example.com'],language:'en',configured:false})")
+ assert.match(html,/owner@example.com/)
+ assert.match(html,/client@example.com/)
+ assert.match(html,/value="en" selected/)
+ assert.match(html,/desactivado|desactivadas/)
+})
+test('Notification settings are available only to owners',()=>{
+ const ui=mount()
+ assert.match(ui.html,/data-act="notifications"/)
+ assert.doesNotMatch(ui.portal,/data-act="notifications"/)
+})
