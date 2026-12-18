@@ -53,6 +53,35 @@ class Delivery(unittest.TestCase):
                                    version=updated['version'])['password'],secret)
         self.call('R','revealResource',409,client=1,id=updated['id'],version=0)
 
+    def test_client_change_requests_and_resolution(self):
+        self.reviewer()
+        self.call('admin','account',client=1,username='second',password='A strong password!')
+        self.call('second','login',username='second',password='A strong password!')
+        self.call('admin','comment',id=1,text='Owner note',kind='changes')
+        owner=self.call('R','thread',id=1)['notes'][0]
+        self.assertFalse(owner['can_resolve'])
+        self.call('R','comment',id=1,text='General feedback')
+        general=self.call('admin','thread',id=1)['notes'][0]
+        self.assertTrue(general['can_resolve'])
+        self.call('admin','resolveNote',id=1,note=general['id'],version=general['version'])
+        self.assertEqual(self.call('R','thread',id=1)['notes'][0]['resolved'],1)
+        self.assertEqual(self.call('R','state')['tasks'][0]['status'],'pending')
+        self.call('admin','ready',id=1)
+        self.call('R','approve',id=1)
+        self.call('R','changes',id=1,text='Please revise')
+        note=self.call('R','thread',id=1)['notes'][0]
+        self.assertEqual((note['kind'],note['resolved'],note['can_resolve']),('changes',0,True))
+        self.assertFalse(self.call('second','thread',id=1)['notes'][0]['can_resolve'])
+        self.call('second','resolveNote',403,id=1,note=note['id'],version=note['version'])
+        self.call('R','resolveNote',id=1,note=note['id'],version=note['version'])
+        self.call('admin','resolveNote',409,id=1,note=note['id'],version=note['version'])
+        self.assertEqual(self.call('R','thread',id=1)['notes'][0]['resolved'],1)
+        self.assertEqual(self.call('R','state')['tasks'][0]['status'],'changes')
+        self.call('R','changes',id=1,text='Another request')
+        note=self.call('admin','thread',id=1)['notes'][0]
+        self.call('admin','resolveNote',id=1,note=note['id'],version=note['version'])
+        self.call('admin','resolveNote',403,id=1,note=owner['id'],version=owner['version'])
+
     def test_owner_cannot_edit_client_message(self):
         self.reviewer()
         self.call("R", "comment", id=1, text="Client message")

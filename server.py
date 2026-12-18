@@ -141,7 +141,8 @@ def upgrade(db):
         'tasks': {'parent':'INTEGER','description':"TEXT DEFAULT ''",'archived':'INTEGER',
                   'position':'INTEGER DEFAULT 0','revision':'INTEGER DEFAULT 0'},
         'notes': {'reply':'INTEGER','owner_id':'INTEGER','edited':'INTEGER',
-                  'version':'INTEGER NOT NULL DEFAULT 0','deleted':'INTEGER NOT NULL DEFAULT 0'}
+                  'version':'INTEGER NOT NULL DEFAULT 0','deleted':'INTEGER NOT NULL DEFAULT 0',
+                  'resolved':'INTEGER NOT NULL DEFAULT 0'}
     }.items():
         existing={r[1] for r in db.execute('PRAGMA table_info('+table+')')}
         for name,kind in columns.items():
@@ -222,7 +223,7 @@ def enqueue_notifications(db,d,uid,origin):
     if not task:
         return
     roles=[]
-    if uid and op in ('comment','changes','approve','ready','editNote','deleteNote'):
+    if uid and op in ('comment','changes','approve','ready','editNote','deleteNote','resolveNote'):
         roles.append('owner')
     if not uid and op in ('ready','comment','status'):
         reply=d.get('reply')
@@ -266,9 +267,9 @@ def deliver_notification(path):
     payload=json.loads(row['payload'])
     title='Actualización de Handoff' if payload['language']=='es' else 'Handoff update'
     labels={'es':{'comment':'Comentario','changes':'Cambios solicitados','approve':'Aprobada',
-                  'ready':'Lista para revisar','editNote':'Comentario editado','deleteNote':'Comentario eliminado'},
+                  'ready':'Lista para revisar','editNote':'Comentario editado','deleteNote':'Comentario eliminado','resolveNote':'Comentario resuelto'},
             'en':{'comment':'Comment','changes':'Changes requested','approve':'Approved',
-                  'ready':'Ready for review','editNote':'Comment edited','deleteNote':'Comment deleted'}}
+                  'ready':'Ready for review','editNote':'Comment edited','deleteNote':'Comment deleted','resolveNote':'Comment resolved'}}
     event=labels[payload['language']].get(payload['event'],payload['event'])
     body=dict(**{'from':os.environ['RESEND_FROM']},to=[row['recipient']],
               subject=title+' · '+event,text=event+'\n'+'\n'.join(payload['links']))
@@ -330,13 +331,15 @@ def comments(db, task, page, actor):
     pages=max(1,(total+9)//10)
     page=min(page,pages)
     rows=db.execute("""SELECT n.id,n.author,n.body,n.stamp,n.kind,n.mime,n.reply,
-        n.owner_id=? AS mine,n.owner_id=0 AS is_owner,p.owner_id=0 AS quoted_owner,n.edited,n.version,
+        n.owner_id=? AS mine,n.owner_id=0 AS is_owner,p.owner_id=0 AS quoted_owner,n.edited,n.version,n.resolved,
+        n.owner_id>0 AND (?=0 OR n.owner_id=?) AS can_resolve,
         substr(p.body,1,160) AS quote,p.author AS quoted_author
         FROM notes n LEFT JOIN notes p ON n.reply=p.id AND p.task=n.task AND p.deleted=0
-        WHERE n.task=? AND n.deleted=0 ORDER BY n.id DESC LIMIT 10 OFFSET ?""",(actor,task,(page-1)*10))
+        WHERE n.task=? AND n.deleted=0 ORDER BY n.id DESC LIMIT 10 OFFSET ?""",(actor,actor,actor,task,(page-1)*10))
     notes=[dict(n) for n in rows]
     for note in notes:
         note['mine']=bool(note['mine'])
+        note['can_resolve']=bool(note['can_resolve'])
     return dict(notes=notes,page=page,pages=pages,total=total)
 
 def change_note(db,d,task,actor):
@@ -344,6 +347,13 @@ def change_note(db,d,task,actor):
                     (d.get('note'),task)).fetchone()
     if not note:
         raise Problem(404,'Message not found.')
+    if d['op']=='resolveNote':
+        if not note['owner_id'] or actor not in (0,note['owner_id']):
+            raise Problem(403,'Not allowed.')
+        if type(d.get('version')) is not int or d['version']!=note['version'] or note['resolved']:
+            raise Problem(409,'This message has changed. Refresh and try again.')
+        db.execute('UPDATE notes SET resolved=1,version=version+1 WHERE id=?',(note['id'],))
+        return
     if note['owner_id'] is None or note['owner_id']!=actor:
         raise Problem(403,'Not allowed.')
     if type(d.get('version')) is not int or d['version']!=note['version']:
@@ -658,7 +668,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.row_factory=sqlite3.Row
                 db.execute('BEGIN IMMEDIATE')
                 result=self.action(db,data)
-                if data.get('op') in ('comment','changes','approve','ready','status','editNote','deleteNote'):
+                if data.get('op') in ('comment','changes','approve','ready','status','editNote','deleteNote','resolveNote'):
                     enqueue_notifications(db,data,self.actor_uid,self.server.origin)
             if isinstance(result,tuple):
                 self.send(200,*result)
@@ -783,7 +793,7 @@ class Handler(BaseHTTPRequestHandler):
             if task['status']=='approved':
                 reopen(db,task['parent'])
             return
-        if op in ('editNote','deleteNote'):
+        if op in ('editNote','deleteNote','resolveNote'):
             return change_note(db,d,task['id'],row['account'] if uid else 0)
         if op=='thread':
             return comments(db,task['id'],d.get('page',1),row['account'] if uid else 0)
@@ -793,8 +803,8 @@ class Handler(BaseHTTPRequestHandler):
         status=task['status']
         if op not in ['comment','changes','approve','ready']:
             raise Problem(400,'Unknown action.')
-        if ((status=='approved' and (uid or op!='comment')) or (op=='ready' and status=='ready') or
-                (op in ['changes','approve'] and status!='ready')):
+        if ((status=='approved' and ((uid and op!='changes') or (not uid and op!='comment'))) or (op=='ready' and status=='ready') or
+                (op=='approve' and status!='ready')):
             raise Problem(409,'This task has changed. Refresh and try again.')
         if op=='ready':
             ready_descendants(db,task,d.get('confirm',[]))
@@ -809,6 +819,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400,'Invalid reply.')
             run('INSERT INTO notes(task,author,body,stamp,kind,mime,media,reply,owner_id) VALUES(?,?,?,?,?,?,?,?,?)',
                 (task['id'],author,body,int(now),op,mime,blob,reply,row['account'] if uid else 0))
+        if op=='changes' and status=='approved':
+            reopen(db,task['parent'])
         if op!='comment':
             run('UPDATE tasks SET revision=revision+1,status=? WHERE id=?',('approved' if op=='approve' else op,task['id']))
 
