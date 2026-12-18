@@ -27,6 +27,36 @@ class Hosted(unittest.TestCase):
         result=b''.join(self.app(env,lambda code,headers:response.extend([code,dict(headers)])))
         return int(response[0][:3]),response[1],json.loads(result)
 
+    def test_delivery_retries_privately_and_drops_removed_addresses(self):
+        import sqlite3
+        from unittest.mock import patch, MagicMock
+        from server import deliver_notification
+        from contextlib import closing
+        path=self.folder/'handoff.sqlite3'
+        with patch.dict('os.environ',RESEND_API_KEY='test-key',RESEND_FROM='sender@example.com'):
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("INSERT INTO notification_owner VALUES(1,?)",('["owner@example.com"]',))
+                db.execute("INSERT INTO notification_queue(id,client,role,recipient,payload) VALUES(?,?,?,?,?)",
+                           ('message',1,'owner','owner@example.com',
+                            json.dumps(dict(event='comment',language='es',links=['https://example.test/#/task/1']))))
+            with patch('http.client.HTTPSConnection') as connection:
+                conn=connection.return_value
+                conn.getresponse.return_value.status=503
+                self.assertTrue(deliver_notification(path))
+                self.assertFalse(deliver_notification(path))
+                args=conn.request.call_args.args
+                self.assertEqual(args[:2],('POST','/emails'))
+                self.assertEqual(json.loads(args[2])['to'],['owner@example.com'])
+                self.assertEqual(args[3]['Idempotency-Key'],'message')
+                self.assertIn('Comentario',json.loads(args[2])['subject'])
+                self.assertIn('User-Agent',args[3])
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('UPDATE notification_queue SET due=0')
+                db.execute('DELETE FROM notification_owner')
+            with patch('http.client.HTTPSConnection') as connection:
+                self.assertTrue(deliver_notification(path))
+                connection.assert_not_called()
+
     def test_https_boundary(self):
         for args in [dict(host='alien.test'),dict(proto='http'),dict(origin='https://alien.test')]:
             self.assertEqual(self.request(**args,op='state')[0],403)

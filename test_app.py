@@ -223,6 +223,40 @@ class Delivery(unittest.TestCase):
         self.call(name,"login",**info)
         return self.call(name,"state")
 
+    def test_notifications_and_blocked_status(self):
+        self.reviewer()
+        config=self.call('admin','saveNotifications',client=1,owner=['owner@example.com'],
+                         recipients=['client@example.com'],language='es')
+        self.assertEqual(config,dict(owner=['owner@example.com'],recipients=['client@example.com'],
+                                     configured=False,language='es'))
+        self.call('R','notifications',403,client=1)
+        self.call('R','saveNotifications',403,client=1,owner=[],recipients=[],language='en')
+        task=self.call('admin','state')['tasks'][0]
+        self.call('admin','status',id=task['id'],revision=task['revision'],status='blocked')
+        self.call('admin','comment',id=task['id'],text='Owner note')
+        self.call('admin','ready',id=task['id'])
+        self.call('R','approve',id=task['id'])
+        self.call('admin','comment',id=task['id'],text='Approved note')
+        self.assertEqual(self.call('R','state')['tasks'][0]['status'],'approved')
+
+    def test_notification_queue_is_private_and_transactional(self):
+        import sqlite3
+        from unittest.mock import patch
+        patcher=patch.dict('os.environ', RESEND_API_KEY='test', RESEND_FROM='sender@example.com')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.reviewer()
+        self.call('admin','saveNotifications',client=1,owner=['owner@example.com'],
+                  recipients=['client@example.com','other@example.com'],language='en')
+        self.call('admin','ready',id=1)
+        self.call('R','comment',id=1,text='Private content')
+        with sqlite3.connect(self.s.db) as db:
+            rows=db.execute('SELECT recipient,payload FROM notification_queue').fetchall()
+        self.assertEqual(sorted(r[0] for r in rows),
+                         ['client@example.com','other@example.com','owner@example.com'])
+        self.assertNotIn('Private content',str(rows))
+        self.assertNotIn('example.com',str(self.call('R','state')))
+
     def test_seed(self):
         tasks = self.call("admin","state")["tasks"]
         self.assertEqual(len(tasks),3)

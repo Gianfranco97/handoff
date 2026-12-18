@@ -156,12 +156,155 @@ def upgrade(db):
         kind TEXT NOT NULL, title TEXT NOT NULL, url TEXT, username TEXT,
         body TEXT, secret BLOB, version INTEGER NOT NULL DEFAULT 0)""")
     db.execute('CREATE INDEX IF NOT EXISTS resource_client ON resources(client,id)')
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_settings(
+        client INTEGER PRIMARY KEY, recipients TEXT NOT NULL, language TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_owner(
+        id INTEGER PRIMARY KEY CHECK(id=1), recipients TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_queue(
+        id TEXT PRIMARY KEY, client INTEGER NOT NULL, role TEXT NOT NULL,
+        recipient TEXT NOT NULL, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+        due REAL NOT NULL DEFAULT 0)""")
     # Legacy client names cannot identify an individual account. Only an
     # unambiguous legacy Owner message can safely be assigned to the owner.
     if legacy_notes:
         db.execute("""UPDATE notes SET owner_id=0 WHERE owner_id IS NULL AND author='Owner'
         AND EXISTS (SELECT 1 FROM tasks t JOIN clients c ON c.id=t.client
                     WHERE t.id=notes.task AND c.name != 'Owner' COLLATE NOCASE)""")
+
+def mail_configured():
+    return bool(os.environ.get('RESEND_API_KEY') and os.environ.get('RESEND_FROM'))
+
+def notification_settings(db,client):
+    if type(client) is not int or not db.execute('SELECT 1 FROM clients WHERE id=?',(client,)).fetchone():
+        raise Problem(404,'Client not found.')
+    owner=db.execute('SELECT recipients FROM notification_owner WHERE id=1').fetchone()
+    row=db.execute('SELECT recipients,language FROM notification_settings WHERE client=?',(client,)).fetchone()
+    return dict(owner=json.loads(owner[0]) if owner else [],
+                recipients=json.loads(row[0]) if row else [], configured=mail_configured(),
+                language=row[1] if row else 'es')
+
+def email_list(value):
+    if not isinstance(value,list) or len(value)>50:
+        raise Problem(400,'Invalid email list.')
+    result=[]
+    for email in value:
+        if not isinstance(email,str) or len(email)>254 or not re.fullmatch(
+                r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}",email.strip()):
+            raise Problem(400,'Invalid email address.')
+        email=email.strip().lower()
+        if email not in result:
+            result.append(email)
+    return result
+
+def notification_action(db,d):
+    client=d.get('client')
+    settings=notification_settings(db,client)
+    if d['op']=='saveNotifications':
+        owner=email_list(d.get('owner'))
+        recipients=email_list(d.get('recipients'))
+        language=d.get('language')
+        if language not in ('es','en'):
+            raise Problem(400,'Invalid language.')
+        db.execute('INSERT OR REPLACE INTO notification_owner VALUES(1,?)',(json.dumps(owner),))
+        db.execute('INSERT OR REPLACE INTO notification_settings VALUES(?,?,?)',
+                   (client,json.dumps(recipients),language))
+        # Discard removed destinations immediately, even if later re-added.
+        for row in db.execute('SELECT id,client,role,recipient FROM notification_queue').fetchall():
+            current=notification_settings(db,row['client'])
+            if row['recipient'] not in current['owner' if row['role']=='owner' else 'recipients']:
+                db.execute('DELETE FROM notification_queue WHERE id=?',(row['id'],))
+        settings=notification_settings(db,client)
+    return settings
+
+def enqueue_notifications(db,d,uid,origin):
+    op=d['op']
+    task=db.execute('SELECT * FROM tasks WHERE id=?',(d.get('id'),)).fetchone()
+    if not task:
+        return
+    roles=[]
+    if uid and op in ('comment','changes','approve','ready','editNote','deleteNote'):
+        roles.append('owner')
+    if not uid and op in ('ready','comment','status'):
+        reply=d.get('reply')
+        client_reply=reply is not None and db.execute(
+            'SELECT 1 FROM notes WHERE id=? AND task=? AND owner_id IS NOT 0',(reply,task['id'])).fetchone()
+        if op=='ready' or (op=='status' and d.get('status')=='ready') or (op=='comment' and (task['status'] in ('ready','approved','changes') or client_reply)):
+            roles.append('client')
+    if not roles or not mail_configured():
+        return
+    settings=notification_settings(db,task['client'])
+    ids=[task['id']]
+    if op=='ready' or (op=='status' and d.get('status')=='ready'):
+        ids.extend(pair[0] for pair in d.get('confirm',[]))
+    for role in roles:
+        language='es' if role=='owner' else settings['language']
+        payload=json.dumps(dict(event='ready' if op=='status' and d.get('status')=='ready' else op,language=language,
+            links=[origin+'/#/task/'+str(i) for i in dict.fromkeys(ids)]))
+        for recipient in settings['owner' if role=='owner' else 'recipients']:
+            db.execute('INSERT INTO notification_queue(id,client,role,recipient,payload) VALUES(?,?,?,?,?)',
+                       (secrets.token_hex(16),task['client'],role,recipient,payload))
+
+def deliver_notification(path):
+    # A lease prevents concurrent workers from claiming the same message.
+    import http.client
+    with closing(sqlite3.connect(path,timeout=10)) as db, db:
+        db.row_factory=sqlite3.Row
+        db.execute('BEGIN IMMEDIATE')
+        if not mail_configured():
+            db.execute('DELETE FROM notification_queue')
+            return False
+        row=db.execute('SELECT * FROM notification_queue WHERE due<=? ORDER BY due LIMIT 1',
+                       (time.time(),)).fetchone()
+        if not row:
+            return False
+        settings=notification_settings(db,row['client'])
+        if row['recipient'] not in settings['owner' if row['role']=='owner' else 'recipients']:
+            db.execute('DELETE FROM notification_queue WHERE id=?',(row['id'],))
+            return True
+        db.execute('UPDATE notification_queue SET due=?,attempts=attempts+1 WHERE id=?',
+                   (time.time()+60,row['id']))
+    payload=json.loads(row['payload'])
+    title='Actualización de Handoff' if payload['language']=='es' else 'Handoff update'
+    labels={'es':{'comment':'Comentario','changes':'Cambios solicitados','approve':'Aprobada',
+                  'ready':'Lista para revisar','editNote':'Comentario editado','deleteNote':'Comentario eliminado'},
+            'en':{'comment':'Comment','changes':'Changes requested','approve':'Approved',
+                  'ready':'Ready for review','editNote':'Comment edited','deleteNote':'Comment deleted'}}
+    event=labels[payload['language']].get(payload['event'],payload['event'])
+    body=dict(**{'from':os.environ['RESEND_FROM']},to=[row['recipient']],
+              subject=title+' · '+event,text=event+'\n'+'\n'.join(payload['links']))
+    retry=True
+    try:
+        conn=http.client.HTTPSConnection('api.resend.com',timeout=10)
+        try:
+            conn.request('POST','/emails',json.dumps(body).encode(),{
+                'Authorization':'Bearer '+os.environ['RESEND_API_KEY'],
+                'User-Agent':'Handoff/1.0','Content-Type':'application/json','Idempotency-Key':row['id']})
+            response=conn.getresponse()
+            retry=response.status==429 or response.status>=500
+            success=200<=response.status<300
+        finally:
+            conn.close()
+    except (OSError,http.client.HTTPException):
+        success=False
+    with closing(sqlite3.connect(path,timeout=10)) as db, db:
+        if success or not retry or row['attempts']>=7:
+            db.execute('DELETE FROM notification_queue WHERE id=?',(row['id'],))
+        else:
+            db.execute('UPDATE notification_queue SET due=? WHERE id=?',
+                       (time.time()+min(3600,30*2**row['attempts']),row['id']))
+    return True
+
+def start_notification_worker(path):
+    import threading
+    def work():
+        while True:
+            try:
+                if deliver_notification(path):
+                    continue
+            except (sqlite3.Error,ValueError,Problem):
+                pass
+            time.sleep(5)
+    threading.Thread(target=work,daemon=True,name='handoff-mail').start()
 
 def state(db, uid, compact=False):
     clients = [dict(c) for c in db.execute(
@@ -515,6 +658,8 @@ class Handler(BaseHTTPRequestHandler):
                 db.row_factory=sqlite3.Row
                 db.execute('BEGIN IMMEDIATE')
                 result=self.action(db,data)
+                if data.get('op') in ('comment','changes','approve','ready','status','editNote','deleteNote'):
+                    enqueue_notifications(db,data,self.actor_uid,self.server.origin)
             if isinstance(result,tuple):
                 self.send(200,*result)
             else:
@@ -563,9 +708,14 @@ class Handler(BaseHTTPRequestHandler):
         if not row:
             raise Problem(401,'Sign in to continue.')
         uid=row[0]
+        self.actor_uid=uid
         if op=='logout':
             run('DELETE FROM sessions WHERE token=?',(token,))
             return
+        if op in ('notifications','saveNotifications'):
+            if uid:
+                raise Problem(403,'Not allowed.')
+            return notification_action(db,d)
         if op in ('accounts','access','account'):
             if uid:
                 raise Problem(403,'Not allowed.')
@@ -621,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             return manage(db,d,task)
         if op=='status':
             status=d.get('status')
-            if status not in ('pending','ready','changes'):
+            if status not in ('pending','blocked','ready','changes'):
                 raise Problem(400,'Invalid status.')
             if type(d.get('revision')) is not int or d['revision']!=task['revision']:
                 raise Problem(409,'This task has changed. Refresh and try again.')
@@ -643,7 +793,7 @@ class Handler(BaseHTTPRequestHandler):
         status=task['status']
         if op not in ['comment','changes','approve','ready']:
             raise Problem(400,'Unknown action.')
-        if (status=='approved' or (op=='ready' and status=='ready') or
+        if ((status=='approved' and (uid or op!='comment')) or (op=='ready' and status=='ready') or
                 (op in ['changes','approve'] and status!='ready')):
             raise Problem(409,'This task has changed. Refresh and try again.')
         if op=='ready':

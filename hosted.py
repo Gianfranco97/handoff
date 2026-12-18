@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import os
 import re
-from server import Handler, initialize
+from server import Handler, initialize, start_notification_worker
 
 class Request(Handler):
     def __init__(self, config, environ):
@@ -55,4 +55,6 @@ def application_for(folder, host, owner_digest):
 
 def production():
     os.umask(0o077)
-    return application_for(Path('/data'),os.environ['HANDOFF_HOST'],os.environ['HANDOFF_OWNER_SHA256'])
+    app=application_for(Path('/data'),os.environ['HANDOFF_HOST'],os.environ['HANDOFF_OWNER_SHA256'])
+    start_notification_worker(Path('/data')/'handoff.sqlite3')
+    return app
