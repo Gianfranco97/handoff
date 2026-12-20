@@ -432,3 +432,6 @@ input,textarea,select,.search{background-color:#fff;color:#223048}
 .treeIndicator{display:inline-flex;align-items:center;gap:6px;flex:none}
 .childMetrics .blockedCount{color:#6337a4;background:#f1eafe}
 @media(max-width:760px){.item{grid-template-columns:34px minmax(0,1fr) auto}.item .treeIndicator{grid-column:1;grid-row:1;width:34px;gap:3px}.item .treeIndicator .foldSlot{width:13px;flex-basis:13px}.item .treeIndicator .mark{margin:0}}
+
+.mark[data-sectors]{border:0}
+.mark[data-sectors="white"]{box-shadow:inset 0 0 0 1px rgba(104,129,169,.39)}

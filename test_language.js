@@ -161,6 +161,7 @@ test('Filtered task trees retain ancestors once and expand matching paths',()=>{
  assert.match(html,/Root/)
  assert.match(html,/Match/)
  assert.doesNotMatch(html,/Hidden/)
+ assert.match(html,/conic-gradient\(from 240deg,#ffffff 0deg 120deg,#8758c9 120deg 240deg,#3979f7 240deg 360deg\)/)
  assert.equal((html.match(/data-item="1"/g)||[]).length,1)
 })
 test('Clients can explicitly request changes on any status in both languages',()=>{
@@ -184,4 +185,22 @@ test('Child metrics show a blocked total only when nonzero',()=>{
  assert.match(es,/2 bloqueadas/)
  assert.match(en,/1 blocked/)
  assert.doesNotMatch(none,/blocked/)
+})
+
+test('All 31 state combinations use equal clockwise sectors, including folded descendants',()=>{
+ const palette={pending:'#ffffff',blocked:'#8758c9',ready:'#3979f7',changes:'#f09a38',approved:'#1bb682'}
+ for(let mask=1;mask<32;mask++){
+  const states=Object.keys(palette).filter((_,i)=>mask&(1<<i))
+  const rows=[...states].reverse().concat(states[0]).map((status,i)=>({id:i+1,parent:i||null,title:'Task',status}))
+  const html=workspace(`db={admin:false};tasks=${JSON.stringify(rows)};folds.add(1);treeRow(tasks[0])`)
+  if(states.length===1){
+   assert.doesNotMatch(html,/conic-gradient/)
+   assert.match(html,new RegExp('class="mark '+states[0]+'"'))
+   continue
+  }
+  const step=360/states.length
+  const start=states.includes('pending')?360-step:0
+  const sectors=states.map((s,i)=>palette[s]+' '+i*step+'deg '+(i+1)*step+'deg')
+  assert.ok(html.includes('conic-gradient(from '+start+'deg,'+sectors.join(',')+')'),states.join(','))
+ }
 })

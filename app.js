@@ -331,7 +331,31 @@ function childMetrics(kids){
  const ratio=key=>kids.filter(k=>k.status===key).length+'/'+kids.length
  return `<span class="childMetrics"><span>${icon('check',13)}${ratio('approved')} ${say('aprobadas','approved')}</span><span>${icon('send',12)}${ratio('ready')} ${say('por revisar','for review')}</span>${blocked?`<span class="blockedCount">${blocked} ${say(blocked===1?'bloqueada':'bloqueadas','blocked')}</span>`:''}</span>`
 }
-function treeRow(t,depth=0,flat=false,visible=null){
+const sectorColors={pending:'#ffffff',blocked:'#8758c9',ready:'#3979f7',changes:'#f09a38',approved:'#1bb682'}
+function branchStates(){
+ const byId=new Map(tasks.map(t=>[t.id,t]))
+ const states=new Map(tasks.map(t=>[t.id,new Set()]))
+ // A state already seen at a node has also reached all its ancestors.
+ for(const task of tasks){
+  let node=task
+  while(node&&!states.get(node.id).has(task.status)){
+   states.get(node.id).add(task.status)
+   node=byId.get(node.parent)
+  }
+ }
+ return states
+}
+function taskMark(t,states){
+ if(states.size===1)return `<span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span>`
+ const keys=Object.keys(sectorColors).filter(k=>states.has(k))
+ const step=360/keys.length
+ const start=states.has('pending')?360-step:0
+ const sectors=keys.map((k,i)=>`${sectorColors[k]} ${i*step}deg ${(i+1)*step}deg`)
+ const names=labels()
+ const summary=esc(say('Tarea y subtareas: ','Task and subtasks: ')+keys.map(k=>names[k]).join(', '))
+ return `<span class="mark ${t.status}" role="img" aria-label="${summary}" title="${summary}" data-sectors="${states.has('pending')?'white':'color'}" style="background:conic-gradient(from ${start}deg,${sectors.join(',')})"></span>`
+}
+function treeRow(t,depth=0,flat=false,visible=null,states=branchStates()){
  const allKids=children(t.id), kids=flat?[]:allKids.filter(k=>!visible||visible.has(k.id))
  const folded=(visible?filteredFolds:folds).has(t.id)
  const edit=say('Editar','Edit'), add=say('Añadir subtarea','Add subtask')
@@ -341,12 +365,12 @@ function treeRow(t,depth=0,flat=false,visible=null){
  return `<div class="item ${visible&&!visible.matches.has(t.id)?'treeContext':''}" data-item="${t.id}" style="--level:${depth}">
  ${db.admin?`<span draggable="true" class="grip" data-drag="${t.id}" title="${say('Arrastrar para ordenar','Drag to reorder')}">⠿</span>`:''}
  <span class="treeIndicator"><span class="foldSlot">${kids.length?action('fold',t.id,icon(folded?'right':'down',15),'square',say('Mostrar u ocultar subtareas','Toggle subtasks')):''}</span>
- <span class="mark ${t.status}">${t.status==='approved'?icon('check',13):''}</span></span>
+ ${taskMark(t,states.get(t.id))}</span>
  ${btn('open',title+ratio,'taskname',`data-id="${t.id}"`)}
  ${db.admin?reviewControls(t):status(t)}
  ${pageLink(t.id,icon('chat',15)+' '+countOf(t),'chat')}
  <div class="tools">${tools}<a href="#/task/${t.id}/1" class="square" title="${say('Abrir página','Open page')}" aria-label="${say('Abrir página','Open page')}">${icon('expand',16)}</a></div>
- </div>${folded?'':kids.map(k=>treeRow(k,depth+1,false,visible)).join('')}`
+ </div>${folded?'':kids.map(k=>treeRow(k,depth+1,false,visible,states)).join('')}`
 }
 function list(){
  const found=tasks.filter(t=>(filter==='all'||t.status===filter)&&[t.title,t.description].join(' ').toLowerCase().includes(search.toLowerCase()))
@@ -360,7 +384,8 @@ function list(){
   found.forEach(t=>lineage(t).forEach(p=>visible.add(p.id)))
  }
  const roots=tasks.filter(t=>!t.parent&&(!visible||visible.has(t.id)))
- const html=page==='Tasks'?roots.map(t=>`<section class="treeGroup">${treeRow(t,0,false,visible)}</section>`).join(''):
+ const states=page==='Tasks'?branchStates():null
+ const html=page==='Tasks'?roots.map(t=>`<section class="treeGroup">${treeRow(t,0,false,visible,states)}</section>`).join(''):
  found.flatMap(t=>(t.notes||[]).map((n,i)=>({n,t,p:Math.ceil((t.notes.length-i)/10)}))).sort((a,b)=>b.n.id-a.n.id).map(({t,n,p})=>pageLink(t.id,`<strong>${esc(t.title)}</strong>${status(t)}<p>${esc(authorName(n))} · ${esc(n.body||n.mime)}</p>`,'feedback',p)).join('')
  $('#list').innerHTML=html||`<div class="empty">${icon(page==='Tasks'?'tasks':'chat',30)}<h3>${page==='Feedback'?tr('No feedback here'):tasks.length?tr('No matching tasks'):tr('No tasks yet')}</h3>${tasks.length?btn('clear',tr('Show all tasks'),'outline'):db.admin?btn('new',tr('Add the first task'),'primary'):''}</div>`
 }
