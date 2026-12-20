@@ -299,7 +299,10 @@ function render(){
  <div class="content">${page==='Resources'?(owner?'':portalNav(noteCount))+resourceView():`${owner?`<div class="line heading"><h1>${esc(client.name)}</h1>${btn('new',icon('plus')+tr('New task'),'primary')}</div>`:
  `<div class="line heading"><h1>${say('Tu proyecto','Your project')}</h1>
  ${btn('reviewQueue',icon('check')+say('Por revisar','To review')+' · '+count('ready'),'primary')}</div>`}
- <section class="banner"><h3>${tr("Delivery progress")}</h3><div class="metrics">${progress(tr('Development'),count('ready')+count('approved'))}${progress(tr('Client approval'),count('approved'))}</div></section>
+ <section class="banner"><h3>${tr("Delivery progress")}</h3><div class="metrics">
+ ${progress(tr('Development'),count('ready')+count('approved'))}
+ ${progress(tr('Client approval'),count('approved'))}
+ ${progress(say('Bloqueadas','Blocked'),count('blocked'))}</div></section>
  <div class="line toolbar">${owner?`<h2>${tr(page)}</h2>`:portalNav(noteCount)}${owner?small('bin','bin',say('Papelera','Trash')):''}<div class="search">${icon('search',17)}<input type="search" aria-label="${tr("Search tasks")}" placeholder="${tr("Search tasks...")}" value="${esc(search)}"></div>${page==='Tasks'?small('collapse','collapse',tr('Collapse or expand all')):''}</div>
  <div class="tabs">${Object.entries(labels()).map(([k,l])=>btn('filter',`${k==='all'?'':`<i class="${k}"></i>`}${l} <b>${count(k)}</b>`,k===filter?'chosen':'',`data-key="${k}"`)).join('')}</div>
  <div id="list"></div>`}</div></article>`

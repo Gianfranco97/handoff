@@ -204,3 +204,15 @@ test('All 31 state combinations use equal clockwise sectors, including folded de
   assert.ok(html.includes('conic-gradient(from '+start+'deg,'+sectors.join(',')+')'),states.join(','))
  }
 })
+
+test('Blocked percentage counts only explicitly blocked tasks across the whole project',()=>{
+ for(const admin of [true,false]){
+  const summary=workspace(`db={admin:${admin},clients:[]};client={name:'Demo'};filter='blocked';
+    tasks=['pending','blocked','approved','ready','changes','blocked'].map((status,i)=>({id:i+1,parent:i?1:null,status,title:'Task'}))
+    render();root.innerHTML.split('<section class="banner">')[1].split('</section>')[0]`)
+  assert.match(summary,/Bloqueadas<\/div><strong>33%<\/strong>\s*<span>2 de 6 tareas/)
+  assert.deepEqual(summary.match(/\d+%<\/strong>/g),['33%</strong>','17%</strong>','33%</strong>'])
+ }
+ const empty=workspace("lang='en';db={admin:false,clients:[]};client={name:'Demo'};tasks=[];render();root.innerHTML")
+ assert.match(empty,/Blocked<\/div><strong>0%<\/strong>\s*<span>0 of 0 tasks/)
+})
